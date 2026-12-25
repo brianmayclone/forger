@@ -1,0 +1,66 @@
+//! Stands in for the standard library of anyOS with what Forger uses of it.
+//! Whatever needs no system comes from anyOS itself.
+
+extern crate alloc;
+
+#[path = "../../../anyos/libs/stdlib/src/collections/mod.rs"]
+#[allow(clippy::all)]
+pub mod collections;
+#[path = "../../../anyos/libs/stdlib/src/hashmap.rs"]
+pub mod hashmap;
+#[path = "../../../anyos/libs/stdlib/src/i18n.rs"]
+#[allow(clippy::all, static_mut_refs)]
+pub mod i18n;
+#[path = "../../../anyos/libs/stdlib/src/json.rs"]
+#[allow(clippy::all)]
+pub mod json;
+#[path = "../../../anyos/libs/stdlib/src/names.rs"]
+#[allow(clippy::all)]
+pub mod names;
+#[path = "../../../anyos/libs/stdlib/src/quantity.rs"]
+#[allow(clippy::all)]
+pub mod quantity;
+
+pub mod audio;
+pub mod env;
+pub mod fs;
+pub mod net;
+pub mod process;
+pub mod sys;
+pub mod timezone;
+
+pub use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
+
+#[doc(hidden)]
+pub use forger_platform::log::write as write_log;
+
+#[macro_export]
+macro_rules! print {
+    ($($arg:tt)*) => ($crate::write_log(format_args!($($arg)*)));
+}
+
+#[macro_export]
+macro_rules! println {
+    () => ($crate::print!("\n"));
+    ($($arg:tt)*) => ($crate::print!("{}\n", format_args!($($arg)*)));
+}
+
+/// Runs the game and gives the result for the system.
+#[doc(hidden)]
+pub fn start(main: fn()) -> i32 {
+    forger_platform::log::catch_panics();
+    if std::panic::catch_unwind(main).is_ok() { 0 } else { 1 }
+}
+
+/// The game has no `main` of Rust, so this is the one of C.
+#[macro_export]
+macro_rules! entry {
+    ($main:path) => {
+        extern crate alloc;
+
+        #[export_name = "main"]
+        pub extern "C" fn __start(_count: i32, _args: *const *const u8) -> i32 {
+            $crate::start($main)
+        }
+    };
+}

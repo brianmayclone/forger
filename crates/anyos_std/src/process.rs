@@ -1,0 +1,47 @@
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+pub const ARGS_MAX: usize = 4096;
+
+/// Everything after the name of the program.
+pub fn args(buf: &mut [u8]) -> &str {
+    let mut all = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
+    while all.len() > buf.len() {
+        all.pop();
+    }
+    buf[..all.len()].copy_from_slice(all.as_bytes());
+    std::str::from_utf8(&buf[..all.len()]).unwrap_or("")
+}
+
+pub fn sleep(ms: u32) {
+    std::thread::sleep(Duration::from_millis(ms as u64));
+}
+
+pub fn yield_cpu() {
+    std::thread::yield_now();
+}
+
+/// Starts this game once more, it knows no other program.
+pub fn spawn_here(_path: &str, args: &str) -> u32 {
+    let start = std::env::current_exe().and_then(|p| std::process::Command::new(p).args(args.split_whitespace().skip(1)).spawn());
+    start.map_or(u32::MAX, |child| child.id())
+}
+
+/// A thread that goes on when this is dropped.
+pub struct Thread(Option<JoinHandle<()>>);
+
+impl Thread {
+    pub fn spawn_with_stack(entry: fn(), stack: usize, name: &str) -> std::io::Result<Thread> {
+        // Systems and debug builds need more room than anyOS.
+        let builder = std::thread::Builder::new().name(name.into()).stack_size(stack.max(2 << 20));
+        builder.spawn(entry).map(|t| Thread(Some(t)))
+    }
+
+    /// The result once the thread has ended.
+    pub fn try_join(&mut self) -> Option<u32> {
+        match &self.0 {
+            Some(thread) if !thread.is_finished() => None,
+            _ => Some(self.0.take().map_or(0, |t| t.join().is_err() as u32)),
+        }
+    }
+}

@@ -1,0 +1,10 @@
+[package]
+name = "libanyui_client"
+description = "Stands in for the interface library of anyOS: one window with one canvas"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+forger_platform = { path = "../platform" }
+ab_glyph = "0.2"

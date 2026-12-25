@@ -1,0 +1,6 @@
+[package]
+name = "libphysics_client"
+description = "The physics library of anyOS, linked into the game"
+version.workspace = true
+edition.workspace = true
+license.workspace = true

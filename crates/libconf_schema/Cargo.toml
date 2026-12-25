@@ -1,0 +1,9 @@
+[package]
+name = "libconf_schema"
+description = "Stands in for the settings service of anyOS with a file"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyos_std = { path = "../anyos_std" }

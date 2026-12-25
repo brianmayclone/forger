@@ -1,0 +1,30 @@
+From f58a75389391fb65081c3dfb95a8d7a581a477be Mon Sep 17 00:00:00 2001
+From: anyOS contributors <anyos@developers.invalid>
+Date: Fri, 25 Dec 2026 18:39:20 +0100
+Subject: [PATCH 3/3] Forger: no name twice in the shader of the land (Refs
+ #2303)
+
+'place' was declared as vec3 and as vec2 in the same function. The
+compiler of anyOS lets that pass, other drivers refuse the shader.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_019cTJsr8KdsWfGW31rcqgFN
+---
+ apps/forger/src/render/gpu_shaders.rs | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/apps/forger/src/render/gpu_shaders.rs b/apps/forger/src/render/gpu_shaders.rs
+index ca2cb5069..55c5a362c 100644
+--- a/apps/forger/src/render/gpu_shaders.rs
++++ b/apps/forger/src/render/gpu_shaders.rs
+@@ -271,8 +271,8 @@ pub fn layered() -> [alloc::string::String; 2] {
+         .replace("vec2(mix(vWorld.x, vWorld.z, side.x), mix(-vWorld.y, vWorld.z, side.y))", "vec2(mix(vLocal.x, vLocal.z, side.x), mix(-vLocal.y, vLocal.z, side.y))")
+         .replace(&alloc::format!("uv = (face + fract(flat) * 0.8 + 0.1){CELL}"), "uv = flat;")
+         .replace(&alloc::format!("uv = (floor(uv) + fract(uv) * 0.8 + 0.1){CELL}"), "face = floor(uv);\n        uv = fract(uv);")
+-        .replace("vec4 tex = texture2D(uTexture, uv);", "vec3 place = vec3(uv, face.x + face.y * 16.0);\n    vec4 tex = texture2DArray(uTexture, place);")
+-        .replace("vec4 material = texture2D(uNormalMap, uv);", "vec4 material = vec4(texture2DArray(uNormalMap, place).rg, 0.0, tex.a);");
++        .replace("vec4 tex = texture2D(uTexture, uv);", "vec3 layer = vec3(uv, face.x + face.y * 16.0);\n    vec4 tex = texture2DArray(uTexture, layer);")
++        .replace("vec4 material = texture2D(uNormalMap, uv);", "vec4 material = vec4(texture2DArray(uNormalMap, layer).rg, 0.0, tex.a);");
+     [vs, fs]
+ }
+ 

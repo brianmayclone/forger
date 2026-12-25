@@ -1,0 +1,9 @@
+[package]
+name = "anyos_std"
+description = "Stands in for the standard library of anyOS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+forger_platform = { path = "../platform" }

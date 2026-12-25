@@ -1,0 +1,140 @@
+//! Sound: a queue of 48 kHz stereo that the device empties.
+
+use std::collections::VecDeque;
+use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
+
+use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
+
+const RATE: u32 = 48_000;
+/// Half a second, more is refused.
+const ROOM: usize = RATE as usize / 2;
+
+type Frame = [i16; 2];
+
+static QUEUE: Mutex<VecDeque<Frame>> = Mutex::new(VecDeque::new());
+
+/// Whether there is a device. The first call opens it.
+pub fn available() -> bool {
+    static OPEN: OnceLock<bool> = OnceLock::new();
+    *OPEN.get_or_init(|| {
+        let (tell, hear) = std::sync::mpsc::channel();
+        // A stream has to stay in the thread that opened it.
+        let thread = std::thread::Builder::new().name("forger-sound".into()).spawn(move || match open() {
+            Ok(_stream) => {
+                let _ = tell.send(true);
+                loop {
+                    std::thread::park();
+                }
+            }
+            Err(why) => {
+                crate::say!("no sound: {why}");
+                let _ = tell.send(false);
+            }
+        });
+        thread.is_ok() && hear.recv_timeout(Duration::from_secs(3)).unwrap_or(false)
+    })
+}
+
+/// Frames that are not played yet.
+pub fn pending() -> usize {
+    QUEUE.lock().map_or(0, |q| q.len())
+}
+
+/// Takes what there is room for and tells how many frames that were.
+pub fn write(frames: impl Iterator<Item = Frame>) -> usize {
+    let Ok(mut queue) = QUEUE.lock() else { return 0 };
+    let before = queue.len();
+    let room = ROOM.saturating_sub(before);
+    queue.extend(frames.take(room));
+    queue.len() - before
+}
+
+fn open() -> Result<cpal::Stream, String> {
+    let device = cpal::default_host().default_output_device().ok_or("no device")?;
+    let usual = device.default_output_config().map_err(|e| e.to_string())?;
+    let config = usual.config();
+    crate::say!("sound at {} Hz with {} channels", config.sample_rate.0, config.channels);
+    let stream = match usual.sample_format() {
+        cpal::SampleFormat::I16 => play::<i16>(&device, &config),
+        cpal::SampleFormat::I32 => play::<i32>(&device, &config),
+        cpal::SampleFormat::U8 => play::<u8>(&device, &config),
+        _ => play::<f32>(&device, &config),
+    }
+    .map_err(|e| e.to_string())?;
+    stream.play().map_err(|e| e.to_string())?;
+    Ok(stream)
+}
+
+fn play<S: cpal::SizedSample + cpal::FromSample<f32>>(
+    device: &cpal::Device, config: &cpal::StreamConfig,
+) -> Result<cpal::Stream, cpal::BuildStreamError> {
+    let channels = config.channels as usize;
+    let mut resampler = Resampler::new(config.sample_rate.0);
+    let fill = move |out: &mut [S], _: &cpal::OutputCallbackInfo| {
+        let mut queue = QUEUE.lock().ok();
+        for place in out.chunks_exact_mut(channels) {
+            let [left, right] = resampler.next(|| queue.as_mut().and_then(|q| q.pop_front()).unwrap_or_default());
+            for (i, out) in place.iter_mut().enumerate() {
+                *out = S::from_sample(match (channels, i) {
+                    (1, _) => (left + right) * 0.5,
+                    (_, 0) => left,
+                    (_, 1) => right,
+                    _ => 0.0,
+                });
+            }
+        }
+    };
+    device.build_output_stream(config, fill, |e| crate::say!("sound: {e}"), None)
+}
+
+/// Straight lines between the frames, for devices with another rate.
+struct Resampler {
+    step: f64,
+    at: f64,
+    frames: [[f32; 2]; 2],
+}
+
+impl Resampler {
+    fn new(rate: u32) -> Self {
+        Self { step: RATE as f64 / rate as f64, at: 1.0, frames: [[0.0; 2]; 2] }
+    }
+
+    fn next(&mut self, mut take: impl FnMut() -> Frame) -> [f32; 2] {
+        while self.at >= 1.0 {
+            self.at -= 1.0;
+            self.frames = [self.frames[1], take().map(|v| v as f32 / 32768.0)];
+        }
+        let k = self.at as f32;
+        self.at += self.step;
+        [0, 1].map(|i| self.frames[0][i] + (self.frames[1][i] - self.frames[0][i]) * k)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn same_rate_changes_nothing() {
+        let mut from = (1..=100).map(|i| [i * 100, -i * 100]);
+        let mut r = Resampler::new(RATE);
+        let out: Vec<f32> = (0..99).map(|_| r.next(|| from.next().unwrap_or_default())[0] * 32768.0).collect();
+        assert_eq!(out[1..5], [100.0, 200.0, 300.0, 400.0]);
+    }
+
+    #[test]
+    fn other_rates_take_the_right_amount() {
+        for rate in [44_100, 96_000] {
+            let mut taken = 0;
+            let mut r = Resampler::new(rate);
+            (0..rate).for_each(|_| {
+                r.next(|| {
+                    taken += 1;
+                    [0; 2]
+                });
+            });
+            assert!((RATE - 2..=RATE + 2).contains(&taken), "{rate}: {taken}");
+        }
+    }
+}

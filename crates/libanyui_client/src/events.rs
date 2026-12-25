@@ -1,0 +1,122 @@
+//! Hands what happens to the functions the game has registered. None of them
+//! runs while another one does.
+
+use std::cell::RefCell;
+use std::time::{Duration, Instant};
+
+use forger_platform::window::{self, Event};
+
+pub struct KeyEvent {
+    pub keycode: u32,
+    pub char_code: u32,
+    pub modifiers: u32,
+}
+
+#[derive(Clone, Copy)]
+pub enum Slot {
+    KeyDown,
+    KeyUp,
+    MouseDown,
+    MouseUp,
+    Motion,
+    Wheel,
+    Blur,
+    Close,
+    FullscreenEnter,
+    FullscreenExit,
+}
+
+type Callback = Box<dyn FnMut([u32; 3])>;
+const NONE: Option<Callback> = None;
+
+struct Timer {
+    every: Duration,
+    due: Instant,
+    work: Box<dyn FnMut()>,
+}
+
+thread_local! {
+    static SLOTS: RefCell<[Option<Callback>; 10]> = const { RefCell::new([NONE; 10]) };
+    static TIMER: RefCell<Option<Timer>> = const { RefCell::new(None) };
+}
+
+pub fn on(slot: Slot, f: impl FnMut([u32; 3]) + 'static) {
+    SLOTS.with(|s| s.borrow_mut()[slot as usize] = Some(Box::new(f)));
+}
+
+fn call(slot: Slot, args: [u32; 3]) {
+    let taken = SLOTS.with(|s| s.borrow_mut()[slot as usize].take());
+    if let Some(mut f) = taken {
+        f(args);
+        SLOTS.with(|s| {
+            s.borrow_mut()[slot as usize].get_or_insert(f);
+        });
+    }
+}
+
+/// One timer is enough for the game.
+pub fn set_timer(ms: u32, work: impl FnMut() + 'static) -> u32 {
+    let timer = Timer { every: Duration::from_millis(ms as u64), due: Instant::now(), work: Box::new(work) };
+    TIMER.with(|t| *t.borrow_mut() = Some(timer));
+    1
+}
+
+/// False once the window is closed.
+fn hand_out() -> bool {
+    crate::canvas::fit();
+    while let Some(event) = window::next_event() {
+        match event {
+            Event::Key { down, key, ch, modifiers } => call(if down { Slot::KeyDown } else { Slot::KeyUp }, [key, ch, modifiers]),
+            Event::Button { down, button } => {
+                let (x, y, _) = window::mouse();
+                call(if down { Slot::MouseDown } else { Slot::MouseUp }, [x as u32, y as u32, button]);
+            }
+            Event::Motion(x, y) => call(Slot::Motion, [x as u32, y as u32, 0]),
+            Event::Wheel(by) => call(Slot::Wheel, [by as u32, 0, 0]),
+            Event::Blur => call(Slot::Blur, [0; 3]),
+            Event::Fullscreen(on) => call(if on { Slot::FullscreenEnter } else { Slot::FullscreenExit }, [0; 3]),
+            Event::Close => {
+                call(Slot::Close, [0; 3]);
+                return false;
+            }
+        }
+    }
+    true
+}
+
+/// Shows what is drawn and takes what has happened, without waiting.
+pub fn run_once() -> bool {
+    crate::canvas::show();
+    window::pump(Duration::ZERO);
+    let open = hand_out();
+    if !open {
+        // Closed while the game still loads.
+        std::process::exit(0);
+    }
+    open
+}
+
+pub fn run() {
+    loop {
+        let due = TIMER.with(|t| t.borrow().as_ref().map(|t| t.due));
+        let wait = due.map_or(Duration::from_millis(16), |d| d.saturating_duration_since(Instant::now()));
+        window::pump(wait);
+        if !hand_out() {
+            return;
+        }
+        let timer = TIMER.with(|t| t.borrow_mut().take_if(|t| t.due <= Instant::now()));
+        if let Some(mut timer) = timer {
+            (timer.work)();
+            // A late timer does not catch up.
+            timer.due = (timer.due + timer.every).max(Instant::now());
+            TIMER.with(|t| {
+                t.borrow_mut().get_or_insert(timer);
+            });
+            crate::canvas::show();
+        }
+    }
+}
+
+pub fn quit() {
+    window::close();
+}

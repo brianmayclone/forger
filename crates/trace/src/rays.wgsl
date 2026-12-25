@@ -281,12 +281,16 @@ fn trace(@builtin(global_invocation_id) id: vec3<u32>) {
 
     var share = 0.0;
     var edge = 0.0;
+    var sunward = frame.sun.xyz;
     let bright = max(frame.sunlight.r, frame.sunlight.g) > 0.001;
     if bright && (leaf || dot(n, frame.sun.xyz) > 0.0) {
         let way = to_sun();
         let from_here = select(start, place + way * (0.05 + away), leaf);
         let block = blocked(from_here, way, FAR);
         share = select(0.0, 1.0, block == 0.0);
+        // Light that gets here has the colour of its own way, which at the
+        // rim of a pane is not the one to the middle of the sun.
+        sunward = select(sunward, way, block == 0.0);
         edge = block * frame.sun.w;
     }
 
@@ -323,7 +327,7 @@ fn trace(@builtin(global_invocation_id) id: vec3<u32>) {
     if bright && (leaf || dot(n, frame.sun.xyz) > 0.0) {
         // Beside the light it may still be known. Without a pane there and
         // without sun it is a wall, and the points around know better.
-        glass = pane(start, frame.sun.xyz) + 1u;
+        glass = pane(start, sunward) + 1u;
         glass = select(glass, 0u, glass == 1u && share == 0.0);
     }
     source[i] = pack(Light(min(light, vec3<f32>(6.0)), share, lamps(start, n).share, edge, 0.0, f32(glass)));
@@ -386,7 +390,8 @@ fn remember(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     light.count = count;
     // In the soft edge only some pictures see the sun, all need its colour.
-    if light.pane == 0.0 {
+    // Without any light left there is no colour to remember either.
+    if light.pane == 0.0 && light.sun > 0.002 {
         light.pane = glass;
     }
     memory[i] = pack(light);

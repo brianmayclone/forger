@@ -8,14 +8,17 @@
 
 New:
 
-- On Windows the game could crash or hang when it was closed. It now gives
-  the graphics card back in the right order.
+- The edges of shadows no longer tremble while the sun moves.
+- With ray tracing, light from coloured windows has no pale rim any more.
+
+New since a few days:
+
+- On Windows the game no longer crashes or hangs when it is closed.
 - Ray tracing has run on a real card: an NVIDIA RTX Spark on Windows ARM64,
   with 60 pictures per second at 1680 by 945. Turn it on under Settings,
-  Picture. Light from coloured windows has clean edges now.
+  Picture.
 - Storms tear off what has no hold, rivers rise and snow slides off roofs.
 - The exact view reaches up to 500 m, if the graphics card has room for it.
-- In a tunnel the view from outside turns behind the train.
 
 An early version, see the
 [state](https://github.com/brianmayclone/forger#state) of every system.

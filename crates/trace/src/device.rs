@@ -63,6 +63,11 @@ impl Device {
             // Every queue that computes can also copy, not all say so.
             let family = families.iter().position(|f| f.queue_flags.contains(works)).or_else(|| families.iter().position(|f| f.queue_flags.contains(vk::QueueFlags::COMPUTE)));
             let Some(family) = family else { continue };
+            // The driver of the maker goes before Dozen, which shows the same
+            // card once more by way of Direct3D and may call it a better kind.
+            let mut driver = vk::PhysicalDeviceDriverProperties::default();
+            instance.get_physical_device_properties2(card, &mut vk::PhysicalDeviceProperties2::default().push_next(&mut driver));
+            let points = if driver.driver_id == vk::DriverId::MESA_DOZEN { 0 } else { points };
             if best.as_ref().is_none_or(|(p, ..)| points > *p) {
                 let name = about.device_name_as_c_str().unwrap_or(c"?").to_string_lossy().into_owned();
                 best = Some((points, card, family as u32, name));

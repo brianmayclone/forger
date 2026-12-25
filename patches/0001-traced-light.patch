@@ -503,7 +503,7 @@ index 20030b7e4..e602032cb 100644
      /// Grass trails the opaque terrain and water is always drawn separately.
      pub fn draw(&self, m: &[f32; 16], pass: Kind, grass: bool) -> (u32, u32) {
 diff --git a/apps/forger/src/render.rs b/apps/forger/src/render.rs
-index 73839d25b..73cb45c24 100644
+index 73839d25b..63cbee34a 100644
 --- a/apps/forger/src/render.rs
 +++ b/apps/forger/src/render.rs
 @@ -113,6 +113,8 @@ mod shore;
@@ -666,7 +666,15 @@ index 73839d25b..73cb45c24 100644
          let shadow_map_size = gl::shadow_get_map_size().max(1) as f32;
          gl::uniform2f(
              self.u_shadow_texel_size,
-@@ -1049,13 +1111,13 @@ impl Renderer {
+@@ -1032,6 +1094,7 @@ impl Renderer {
+             let near = [cam_x, cam_y, cam_z].map(|v| gl::floor(v * 0.01) * 100.0);
+             gl::uniform3f(self.u_near, near[0], near[1], near[2]);
+         }
++        gl::uniform1f(gl::get_uniform_location(self.block_program, "uStill"), 1.0);
+         self.draw_chunk_group(cam_x, cam_z, stride, &mvp, Kind::Terrain);
+         // The CPU rasterizer batches triangles across multiple workers.
+         // Complete the terrain pass before reading the lake bed underneath.
+@@ -1049,13 +1112,13 @@ impl Renderer {
          // Each fragment reads immutable sky and terrain textures and blends
          // only its own destination pixel.
          // From below there is no land to mirror.
@@ -683,7 +691,7 @@ index 73839d25b..73cb45c24 100644
              self.surface.bind(water, cam_x, cam_z, self.atlas_tex);
              gl::uniform1f(water.ray_shadows, if shadows_ready { 1.0 } else { 0.0 });
          }
-@@ -1131,6 +1193,7 @@ impl Renderer {
+@@ -1131,6 +1194,7 @@ impl Renderer {
              let mist = air::mist(day_progress, &self.weather);
              let (dir, _, light) = rich.unwrap_or(([0.0, 1.0, 0.0], [0.0; 2], [[0.0; 3]; 5]));
              let haze = post::Haze {
@@ -691,7 +699,7 @@ index 73839d25b..73cb45c24 100644
                  eye: air::near_origin(eye),
                  dir,
                  color: light[3].map(|c| c * 0.95 + 0.004),
-@@ -1143,7 +1206,8 @@ impl Renderer {
+@@ -1143,7 +1207,8 @@ impl Renderer {
                  pattern: self.clouds,
                  now,
              };
@@ -701,7 +709,7 @@ index 73839d25b..73cb45c24 100644
          }
      }
  
-@@ -1283,6 +1347,8 @@ impl Renderer {
+@@ -1283,6 +1348,8 @@ impl Renderer {
          self.shadow_strength = old.shadow_strength;
          self.shadow_softness_scale = old.shadow_softness_scale;
          self.set_reflections(old.raytrace_enabled);
@@ -710,8 +718,62 @@ index 73839d25b..73cb45c24 100644
          self.phases.on = old.phases.on;
      }
  
+@@ -1376,7 +1443,11 @@ impl Renderer {
+         }
+         if pass == Kind::Terrain && !self.movers.vertices.is_empty() {
+             let count = self.movers.vertices.len() / FLOATS_PER_VERTEX;
++            // Unknown to the shader of the lower quality, which ignores it.
++            let still = gl::get_uniform_location(self.block_program, "uStill");
++            gl::uniform1f(still, 0.0);
+             self.draw_triangles(self.movers_vbo, 0, count as i32, stride);
++            gl::uniform1f(still, 1.0);
+         }
+     }
+ 
+@@ -1639,6 +1710,19 @@ fn perspective(fov_deg: f32, aspect: f32, near: f32, far: f32) -> Mat4 {
+     m
+ }
+ 
++/// Lay something over the picture that moves by itself, such as rain. It takes
++/// from the alpha what it covers, FS_GATHER asks for that.
++fn blend_moving(on: bool) {
++    const ZERO: u32 = 0;
++    let alpha = if on { ZERO } else { gl::GL_ONE };
++    gl::blend_func_separate(gl::GL_SRC_ALPHA, gl::GL_ONE_MINUS_SRC_ALPHA, alpha, gl::GL_ONE_MINUS_SRC_ALPHA);
++    if on {
++        gl::enable(gl::GL_BLEND);
++    } else {
++        gl::disable(gl::GL_BLEND);
++    }
++}
++
+ fn look_matrix(x: f32, y: f32, z: f32, yaw: f32, pitch: f32) -> Mat4 {
+     let cy = gl::cos(yaw);
+     let sy = gl::sin(yaw);
+diff --git a/apps/forger/src/render/fall.rs b/apps/forger/src/render/fall.rs
+index 2378a1cdc..ffd19dd1e 100644
+--- a/apps/forger/src/render/fall.rs
++++ b/apps/forger/src/render/fall.rs
+@@ -87,7 +87,7 @@ impl Fall {
+         gl::enable_vertex_attrib_array(corner);
+         gl::vertex_attrib_pointer(point, 3, gl::GL_FLOAT, false, 20, 0);
+         gl::vertex_attrib_pointer(corner, 2, gl::GL_FLOAT, false, 20, 12);
+-        gl::enable(gl::GL_BLEND);
++        super::blend_moving(true);
+         gl::disable(gl::GL_CULL_FACE);
+         gl::depth_mask(false);
+         let sway = (scene.now % 62832) as f32 * 0.001;
+@@ -113,7 +113,7 @@ impl Fall {
+         }
+         gl::depth_mask(true);
+         gl::enable(gl::GL_CULL_FACE);
+-        gl::disable(gl::GL_BLEND);
++        super::blend_moving(false);
+         gl::disable_vertex_attrib_array(point);
+         gl::disable_vertex_attrib_array(corner);
+     }
 diff --git a/apps/forger/src/render/gpu_shaders.rs b/apps/forger/src/render/gpu_shaders.rs
-index 55c5a362c..91277a7a4 100644
+index 55c5a362c..8a94e003e 100644
 --- a/apps/forger/src/render/gpu_shaders.rs
 +++ b/apps/forger/src/render/gpu_shaders.rs
 @@ -40,9 +40,8 @@ void main() {
@@ -726,7 +788,15 @@ index 55c5a362c..91277a7a4 100644
  "
          )
      };
-@@ -126,6 +125,10 @@ void main() {
+@@ -116,6 +115,7 @@ uniform vec4 uLamp6;
+ uniform vec4 uLamp7;
+ uniform sampler2D uFlood;
+ uniform vec3 uFloodFrom;
++uniform float uStill;
+ void main() {
+     vec3 n = normalize(vNormal);
+     vec3 side = abs(n);
+@@ -126,6 +126,10 @@ void main() {
      vec3 right = vec3(1.0 - side.x, 0.0, side.x);
      vec3 down = vec3(0.0, side.y - 1.0, side.y);
      float rock = 0.0;
@@ -737,7 +807,7 @@ index 55c5a362c..91277a7a4 100644
      if (vTexCoord.x < 0.0) {
          uv = vec2(-vTexCoord.x, vTexCoord.y) * vec2(16.0, 8.0);
          uv = (floor(uv) + fract(uv) * 0.8 + 0.1) * vec2(0.0625, 0.2);
-@@ -135,28 +138,37 @@ void main() {
+@@ -135,28 +139,37 @@ void main() {
              side = n.y > 0.5 ? vec3(0.0, 1.0, 0.0) : side.x > side.z ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
              flat = vec2(mix(vWorld.x, vWorld.z, side.x), mix(-vWorld.y, vWorld.z, side.y));
              face = floor(vec2(-vTexCoord.x, vTexCoord.y) * vec2(16.0, 8.0));
@@ -785,7 +855,7 @@ index 55c5a362c..91277a7a4 100644
      vec3 relief = material.rgb * 2.0 - 1.0;
      float near = clamp(1.3 - vSurface.z * 0.03, 0.0, 1.0);
      vec3 bumped = normalize(right * relief.x * 1.5 * near + down * relief.y * 1.5 * near + n);
-@@ -194,7 +206,8 @@ void main() {
+@@ -194,7 +207,8 @@ void main() {
          float depth = vShadow.z - uShadowTexelSize.x * 1.1 / max(abs(facing), 0.24);
          // Turn the pattern per point. Noise hides better than steps.
          float angle = fract(sin(dot(floor(vWorld.xz * 48.0) + floor(vWorld.y * 48.0), vec2(12.9898, 78.233))) * 43758.5) * 6.2831853;
@@ -795,7 +865,7 @@ index 55c5a362c..91277a7a4 100644
          vec2 tap;
          lit = 0.0;
  ",
-@@ -205,7 +218,7 @@ void main() {
+@@ -205,7 +219,7 @@ void main() {
      shadow_tap!("-0.98", "-0.86"), shadow_tap!("-0.14", "-1.42"),
      shadow_tap!("1.02", "-1.08"), shadow_tap!("1.52", "0.30"),
      "        // Coloured glass between here and the sun.
@@ -804,7 +874,17 @@ index 55c5a362c..91277a7a4 100644
          sun *= vShadow.z > pane.a + 0.0015 ? pane.rgb : vec3(1.0);
          vec2 rim = abs(vShadow.xy - 0.5) * 2.0;
          lit = mix(lit, 1.0, clamp((max(rim.x, rim.y) - 0.85) * 6.7, 0.0, 1.0));
-@@ -271,8 +284,12 @@ pub fn layered() -> [alloc::string::String; 2] {
+@@ -251,7 +265,8 @@ void main() {
+     haze = max(haze, clamp((distance - uFog.y * 0.8) / (uFog.y * 0.2), 0.0, 1.0));
+     float toward = max(dot(ray, uSunDir), 0.0);
+     vec3 air = uFogColor + uGlow * toward * toward * toward * toward;
+-    gl_FragColor = vec4(mix(color, air, haze), 1.0);
++    // Zero for what moves by itself, FS_GATHER asks for it.
++    gl_FragColor = vec4(mix(color, air, haze), uStill);
+ }
+ "
+ );
+@@ -271,8 +286,12 @@ pub fn layered() -> [alloc::string::String; 2] {
          .replace("vec2(mix(vWorld.x, vWorld.z, side.x), mix(-vWorld.y, vWorld.z, side.y))", "vec2(mix(vLocal.x, vLocal.z, side.x), mix(-vLocal.y, vLocal.z, side.y))")
          .replace(&alloc::format!("uv = (face + fract(flat) * 0.8 + 0.1){CELL}"), "uv = flat;")
          .replace(&alloc::format!("uv = (floor(uv) + fract(uv) * 0.8 + 0.1){CELL}"), "face = floor(uv);\n        uv = fract(uv);")
@@ -819,7 +899,7 @@ index 55c5a362c..91277a7a4 100644
      [vs, fs]
  }
  
-@@ -335,7 +352,8 @@ macro_rules! occlusion_tap {
+@@ -335,7 +354,8 @@ macro_rules! occlusion_tap {
      ($x:literal, $y:literal) => {
          concat!(
              "    tap = vec2(", $x, ", ", $y, ");
@@ -829,7 +909,7 @@ index 55c5a362c..91277a7a4 100644
      other = uLens.z / (uLens.w - texture2D(uDepth, tap).r);
      delta = vec3((tap - 0.5) * uLens.xy, 1.0) * other - here;
      far = dot(delta, delta);
-@@ -359,21 +377,25 @@ pub const FS_OCCLUSION: &str = concat!(
+@@ -359,21 +379,25 @@ pub const FS_OCCLUSION: &str = concat!(
  uniform sampler2D uDepth;
  uniform vec4 uLens;
  uniform vec2 uTexel;
@@ -867,7 +947,7 @@ index 55c5a362c..91277a7a4 100644
      vec3 along = abs(a.z) < abs(b.z) ? a : b;
      vec3 below = abs(c.z) < abs(d.z) ? c : d;
      vec3 normal = normalize(cross(below, along));
-@@ -643,6 +665,63 @@ void main() {
+@@ -643,6 +667,71 @@ void main() {
  "
  );
  
@@ -887,6 +967,8 @@ index 55c5a362c..91277a7a4 100644
 +uniform vec3 uOldUp;
 +uniform vec3 uOldForward;
 +uniform float uFresh;
++uniform sampler2D uMoves;
++uniform vec2 uAside;
 +void main() {
 +    vec2 dx = vec2(uTexel.x, 0.0);
 +    vec2 dy = vec2(0.0, uTexel.y);
@@ -907,7 +989,13 @@ index 55c5a362c..91277a7a4 100644
 +    vec4 old = clamp(texture2D(uBefore, was), low, high);
 +    vec2 rim = abs(was - 0.5);
 +    float part = max(rim.x, rim.y) > 0.5 ? 1.0 : 0.1;
-+    gl_FragColor = mix(old, middle, max(part, uFresh));
++    // Nobody knows where a moving thing was, so it has only this picture, read
++    // where it would be if the camera had not gone aside.
++    float still = min(texture2D(uMoves, vUv).a, min(texture2D(uMoves, vUv - dx - dy).a, texture2D(uMoves, vUv + dx + dy).a));
++    still = min(still, min(texture2D(uMoves, vUv + dx - dy).a, texture2D(uMoves, vUv - dx + dy).a));
++    float moves = clamp((1.0 - still) * 3.0, 0.0, 1.0);
++    middle = mix(middle, texture2D(uScene, vUv + uAside), moves);
++    gl_FragColor = mix(old, middle, max(max(part, moves), uFresh));
 +}
 +";
 +
@@ -948,7 +1036,7 @@ index 3e6583a56..d7dced27b 100644
      pub fn set_for(&self, program: u32, count: usize) {
          let at = NAMES.map(|name| gl::get_uniform_location(program, name));
 diff --git a/apps/forger/src/render/post.rs b/apps/forger/src/render/post.rs
-index a98e8b469..b994d3458 100644
+index a98e8b469..70714c4d6 100644
 --- a/apps/forger/src/render/post.rs
 +++ b/apps/forger/src/render/post.rs
 @@ -3,6 +3,8 @@
@@ -1107,7 +1195,7 @@ index a98e8b469..b994d3458 100644
              ("uBloom", t.bloom[0].color),
              ("uWide", t.bloom[2].color),
              ("uRays", t.rays.color),
-@@ -305,9 +347,35 @@ impl Post {
+@@ -305,9 +347,37 @@ impl Post {
              gl::uniform2f(p.at("uSenses"), if haze.mask { 1.0 } else { 0.0 }, haze.faint);
              gl::uniform1f(p.at("uHazy"), if hazy { 1.0 } else { 0.0 });
              // Eyes adapt to the night, though not completely.
@@ -1120,7 +1208,7 @@ index a98e8b469..b994d3458 100644
 +            let turn = (self.number & 1) as usize;
 +            let (now, before) = (&mixed[turn], &mixed[1 - turn]);
 +            let old = self.last.replace(Some((haze.place, *lens)));
-+            self.gather.draw(now, &[("uScene", t.picture.color), ("uBefore", before.color), ("uDepth", t.scene.depth)], |p| {
++            self.gather.draw(now, &[("uScene", t.picture.color), ("uBefore", before.color), ("uDepth", t.scene.depth), ("uMoves", t.scene.color)], |p| {
 +                let (place, was) = old.unwrap_or((haze.place, *lens));
 +                let k = 1.0 / (FAR - NEAR);
 +                texel(p, &t.picture);
@@ -1129,6 +1217,8 @@ index a98e8b469..b994d3458 100644
 +                for (name, v) in [("uRight", lens.right), ("uUp", lens.up), ("uForward", lens.forward), ("uWay", way), ("uOldRight", was.right), ("uOldUp", was.up), ("uOldForward", was.forward)] {
 +                    gl::uniform3f(p.at(name), v[0], v[1], v[2]);
 +                }
++                let aside = self.aside(t.scene.width, t.scene.height);
++                gl::uniform2f(p.at("uAside"), aside[0] * -0.5, aside[1] * 0.5);
 +                gl::uniform1f(p.at("uFresh"), if old.is_some() { 0.0 } else { 1.0 });
 +            });
 +            self.sharp.draw(&window, &[("uScene", now.color)], |p| {
@@ -1144,6 +1234,26 @@ index a98e8b469..b994d3458 100644
 +            self.smooth.draw(&window, &[("uScene", t.picture.color)], |p| texel(p, &t.picture));
 +        }
      }
+ }
+diff --git a/apps/forger/src/render/smoke.rs b/apps/forger/src/render/smoke.rs
+index d7993b5ea..55a361f54 100644
+--- a/apps/forger/src/render/smoke.rs
++++ b/apps/forger/src/render/smoke.rs
+@@ -204,13 +204,13 @@ pub(super) fn discs(program: u32, vbo: u32, mut list: Vec<Disc>, mvp: &[f32; 16]
+     gl::enable_vertex_attrib_array(corner);
+     gl::vertex_attrib_pointer(point, 3, gl::GL_FLOAT, false, FLOATS as i32 * 4, 0);
+     gl::vertex_attrib_pointer(corner, 4, gl::GL_FLOAT, false, FLOATS as i32 * 4, 12);
+-    gl::enable(gl::GL_BLEND);
++    super::blend_moving(true);
+     gl::disable(gl::GL_CULL_FACE);
+     gl::depth_mask(false);
+     gl::draw_arrays(gl::GL_TRIANGLES, 0, (points.len() / FLOATS) as i32);
+     gl::depth_mask(true);
+     gl::enable(gl::GL_CULL_FACE);
+-    gl::disable(gl::GL_BLEND);
++    super::blend_moving(false);
+     gl::disable_vertex_attrib_array(point);
+     gl::disable_vertex_attrib_array(corner);
  }
 diff --git a/apps/forger/src/render/traced.rs b/apps/forger/src/render/traced.rs
 new file mode 100644

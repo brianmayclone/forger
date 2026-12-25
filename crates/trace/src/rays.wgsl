@@ -54,7 +54,7 @@ struct Light {
     edge: f32,
     // Pictures in memory.
     count: f32,
-    // Colour of the glass between here and the sun, see `dye`.
+    // Glass between here and the sun, one more than in `dye`. 0 is not known.
     pane: f32,
 }
 
@@ -320,8 +320,11 @@ fn trace(@builtin(global_invocation_id) id: vec3<u32>) {
         light = colour(other) * there;
     }
     var glass = 0u;
-    if share > 0.0 {
-        glass = pane(start, frame.sun.xyz);
+    if bright && (leaf || dot(n, frame.sun.xyz) > 0.0) {
+        // Beside the light it may still be known. Without a pane there and
+        // without sun it is a wall, and the points around know better.
+        glass = pane(start, frame.sun.xyz) + 1u;
+        glass = select(glass, 0u, glass == 1u && share == 0.0);
     }
     source[i] = pack(Light(min(light, vec3<f32>(6.0)), share, lamps(start, n).share, edge, 0.0, f32(glass)));
 }
@@ -336,6 +339,7 @@ fn remember(@builtin(global_invocation_id) id: vec3<u32>) {
     var light = unpack(source[i]);
     var sum = Light();
     var glass = 0.0;
+    var nearest = 0.0;
     var weight = 0.0;
     if here.w > 0.0 && frame.old.eye.w > 0.0 {
         let place = frame.now.eye.xyz + ray_at(frame.now, vec2<f32>(id.xy) + 0.5) * here.w;
@@ -362,7 +366,10 @@ fn remember(@builtin(global_invocation_id) id: vec3<u32>) {
             sum.lamps += old.lamps * w;
             sum.edge += old.edge * w;
             sum.count += old.count * w;
-            glass = max(glass, old.pane);
+            if old.pane > 0.0 && w > nearest {
+                nearest = w;
+                glass = old.pane;
+            }
             weight += w;
         }
     }
@@ -379,7 +386,7 @@ fn remember(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     light.count = count;
     // In the soft edge only some pictures see the sun, all need its colour.
-    if light.pane == 0.0 && unpack(source[i]).sun == 0.0 {
+    if light.pane == 0.0 {
         light.pane = glass;
     }
     memory[i] = pack(light);
@@ -407,6 +414,8 @@ fn smooth_by(id: vec2<u32>, step: i32) {
     var shares = 0.140625;
     var lamp = own.lamps * 0.140625;
     var many = 0.140625;
+    var closest = 0.0;
+    let known = own.pane > 0.0;
     for (var y = -2; y <= 2; y++) {
         for (var x = -2; x <= 2; x++) {
             let at = vec2<i32>(id) + vec2<i32>(x, y) * step;
@@ -430,6 +439,10 @@ fn smooth_by(id: vec2<u32>, step: i32) {
             let v = w * exp(-apart / (2.0 * reach * reach));
             share += other.sun * v;
             shares += v;
+            if !known && other.pane > 0.0 && v > closest {
+                closest = v;
+                own.pane = other.pane;
+            }
             let u = w * exp(-apart / (2.0 * (0.012 + grain * grain)));
             lamp += other.lamps * u;
             many += u;
@@ -495,5 +508,5 @@ fn finish(@builtin(global_invocation_id) id: vec3<u32>) {
     }
     result[i * 2u] = pack2x16float(light.rg);
     result[i * 2u + 1u] = pack2x16float(light.ba);
-    result[frame.size.x * frame.size.y * 2u + i] = pack4x8unorm(vec4<f32>(lamp, dye(u32(own.pane + 0.5))));
+    result[frame.size.x * frame.size.y * 2u + i] = pack4x8unorm(vec4<f32>(lamp, dye(max(u32(own.pane + 0.5), 1u) - 1u)));
 }

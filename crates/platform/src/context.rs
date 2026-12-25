@@ -63,6 +63,20 @@ impl Context {
         Ok((window, Self { surface, context, gl, canvas: Canvas::default() }))
     }
 
+    /// The window has to live until this is done.
+    pub fn close(self) {
+        let Self { surface, context, gl, canvas } = self;
+        if canvas.texture != 0 {
+            gl.delete_framebuffers(1, &canvas.framebuffer);
+            gl.delete_textures(1, &canvas.texture);
+        }
+        match context.make_not_current() {
+            Ok(context) => drop(context),
+            Err(e) => crate::say!("OpenGL does not let go: {e}"),
+        }
+        drop(surface);
+    }
+
     pub fn resize(&self, width: u32, height: u32) {
         if let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) {
             self.surface.resize(&self.context, w, h);

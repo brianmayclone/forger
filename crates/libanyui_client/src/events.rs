@@ -91,6 +91,7 @@ pub fn run_once() -> bool {
     let open = hand_out();
     if !open {
         // Closed while the game still loads.
+        window::shut();
         std::process::exit(0);
     }
     open
@@ -102,6 +103,7 @@ pub fn run() {
         let wait = due.map_or(Duration::from_millis(16), |d| d.saturating_duration_since(Instant::now()));
         window::pump(wait);
         if !hand_out() {
+            window::shut();
             return;
         }
         let timer = TIMER.with(|t| t.borrow_mut().take_if(|t| t.due <= Instant::now()));

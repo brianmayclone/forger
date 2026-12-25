@@ -51,6 +51,7 @@ pub fn rays_available() -> bool {
                     Ok(tracer) => {
                         forger_platform::say!("ray tracing is possible on {}", tracer.card());
                         r.tracer = Some(tracer);
+                        forger_platform::window::before_the_end(|| RAYS.with(|r| r.borrow_mut().tracer = None));
                     }
                     Err(e) => forger_platform::say!("no ray tracing: {e}"),
                 }

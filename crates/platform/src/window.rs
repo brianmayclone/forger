@@ -311,6 +311,31 @@ pub fn gl() -> Option<&'static Gl> {
     with(|p| p.app.open.as_ref().map(|o| o.context.gl)).flatten()
 }
 
+thread_local! {
+    static LAST: RefCell<Vec<fn()>> = const { RefCell::new(Vec::new()) };
+}
+
+/// This happens before the window goes, for everything that uses the card.
+pub fn before_the_end(work: fn()) {
+    LAST.with(|l| l.borrow_mut().push(work));
+}
+
+/// Gives everything back while the program still runs. Left to the end of the
+/// process, Windows unloads the driver first, and that crashes or hangs.
+pub fn shut() {
+    for work in LAST.with(|l| std::mem::take(&mut *l.borrow_mut())) {
+        work();
+    }
+    let Some(Platform { events, mut app }) = PLATFORM.with(|p| p.borrow_mut().take()) else { return };
+    if let Some(Open { window, context }) = app.open.take() {
+        // OpenGL belongs to the window and goes first.
+        context.close();
+        drop(window);
+    }
+    drop(events);
+    crate::say!("everything is closed");
+}
+
 /// The game ends as if the window was closed.
 pub fn close() {
     with(|p| p.app.events.push_back(Event::Close));

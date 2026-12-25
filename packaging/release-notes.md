@@ -8,17 +8,14 @@
 
 New:
 
-- The distance is a little out of focus, as in a photograph. Settings, Picture
-  has it off, light or strong.
-- The fine smoothing keeps trains, animals, rain and snow clear.
-- Rock on steep slopes runs softly into everything beside it.
-- The view of a diver from outside stays below the water.
-
-Since the build before:
-
-- Ray tracing as an experiment, for cards such as NVIDIA RTX. It is off until
-  you turn it on under Settings, Picture. Nobody has tried it on such a card yet.
-- An introduction for new players, and a page with all keys: F1.
+- On Windows the game could crash or hang when it was closed. It now gives
+  the graphics card back in the right order.
+- Ray tracing has run on a real card: an NVIDIA RTX Spark on Windows ARM64,
+  with 60 pictures per second at 1680 by 945. Turn it on under Settings,
+  Picture. Light from coloured windows has clean edges now.
+- Storms tear off what has no hold, rivers rise and snow slides off roofs.
+- The exact view reaches up to 500 m, if the graphics card has room for it.
+- In a tunnel the view from outside turns behind the train.
 
 An early version, see the
 [state](https://github.com/brianmayclone/forger#state) of every system.

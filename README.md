@@ -74,9 +74,8 @@ have a column each:
 | System | Builds | Starts | Seen by a person |
 |---|---|---|---|
 | Linux x86-64 | ✅ | ✅ | title, menus, world, saving and loading, two games together |
-| Windows ARM64 | ✅ | ✅ | title |
+| Windows x64, ARM64 | ✅ | ✅ | title |
 | macOS, Apple Silicon | ✅ | ✅ | title |
-| Windows x64 | ✅ | not yet | – |
 
 All of this happened on computers that calculate the picture without a
 graphics card. Not tried so far: a real graphics card, sound from a speaker,

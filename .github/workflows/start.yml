@@ -1,0 +1,61 @@
+name: start
+
+# Installs what a run of "installers" has built, starts the game once and
+# saves a picture. Only by hand, builds and publishes nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      run:
+        description: Number of the run in its address
+        required: true
+      system:
+        description: Where to start
+        type: choice
+        options: [windows-x64, windows-arm64, macos-arm64]
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  start:
+    runs-on: ${{ fromJSON('{"windows-x64":"windows-2022","windows-arm64":"windows-11-arm","macos-arm64":"macos-15"}')[inputs.system] }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ inputs.system == 'macos-arm64' && 'installers-macos' || 'installers-linux-windows' }}
+          run-id: ${{ inputs.run }}
+          github-token: ${{ github.token }}
+      # The Windows computers have no graphics card. Mesa stands in for it,
+      # only here and never in the installers.
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        if: runner.os == 'Windows'
+        with:
+          msystem: ${{ inputs.system == 'windows-x64' && 'UCRT64' || 'CLANGARM64' }}
+          install: ${{ inputs.system == 'windows-x64' && 'mingw-w64-ucrt-x86_64-mesa' || 'mingw-w64-clang-aarch64-mesa' }}
+      - name: Install and start on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env: { GALLIUM_DRIVER: llvmpipe }
+        run: |
+          Start-Process -Wait (Get-Item *-${{ inputs.system }}-setup.exe) /S
+          $folder = "$env:LOCALAPPDATA\Programs\Forger"
+          $bin = "${{ steps.msys2.outputs.msys2-location }}\${{ inputs.system == 'windows-x64' && 'ucrt64' || 'clangarm64' }}\bin"
+          Copy-Item "$bin\opengl32.dll", "$bin\libgallium_wgl.dll" $folder
+          # First in PATH, these computers also have other libraries of the same names.
+          $python = (Get-Command python).Source
+          $env:PATH = "$bin;$env:PATH"
+          & $python tools/play_package.py "$folder\Forger.exe" pictures title
+          exit $LASTEXITCODE
+      - name: Start on macOS
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach -quiet -mountpoint /tmp/forger *.dmg
+          cp -R /tmp/forger/Forger.app .
+          python3 tools/play_package.py Forger.app/Contents/MacOS/forger pictures title
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: pictures, path: 'pictures/*.*', retention-days: 7 }

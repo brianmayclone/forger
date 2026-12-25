@@ -255,12 +255,19 @@ fn with<T>(work: impl FnOnce(&mut Platform) -> T) -> Option<T> {
     PLATFORM.with(|p| p.borrow_mut().as_mut().map(work))
 }
 
+/// Another size for the window, as in `FORGER_SIZE=1600x900`.
+fn wanted_size() -> Option<(u32, u32)> {
+    let text = std::env::var("FORGER_SIZE").ok()?;
+    let (w, h) = text.split_once('x')?;
+    Some((w.parse().ok()?, h.parse().ok()?))
+}
+
 /// Opens the window. Its content is `width` by `height` points large.
 pub fn open(title: &str, width: u32, height: u32) -> Result<(), String> {
     let events = EventLoop::new().map_err(|e| e.to_string())?;
     let app = App {
         title: title.into(),
-        wanted: (width, height),
+        wanted: wanted_size().unwrap_or((width, height)),
         open: None,
         failed: None,
         events: VecDeque::new(),

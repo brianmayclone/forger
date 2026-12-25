@@ -1,52 +1,108 @@
-# Forger for Windows, Linux and macOS
+<div align="center">
 
-Forger is the voxel game of [anyOS](https://github.com/brianmayclone/anyos).
-This repository builds it as a normal program for other systems.
+<img src="docs/images/icon.png" width="112" alt="">
 
-The game itself is **not** in here. Its sources are in anyOS under
-`apps/forger` and are fetched while building. This repository only holds what
-connects them to Windows, Linux and macOS: window and input, graphics, sound,
-files, network and packaging. How that works is in
-[docs/architecture.md](docs/architecture.md).
+# Forger
 
-## State
+**Build, craft and explore. For Windows, Linux and macOS.**
 
-Work in progress, there is no release yet. "Builds", "starts" and "seen" are
-different things, so they have a column each:
+[![Release](https://img.shields.io/github/v/release/brianmayclone/forger?label=download&color=e8912d)](https://github.com/brianmayclone/forger/releases/latest)
+[![Installers](https://github.com/brianmayclone/forger/actions/workflows/build.yml/badge.svg)](https://github.com/brianmayclone/forger/actions/workflows/build.yml)
+[![License](https://img.shields.io/badge/license-MIT-4c9a2a)](LICENSE)
 
-| System | Builds | Starts | Seen |
-|---|---|---|---|
-| Linux x86-64 | yes | yes, with Mesa's software OpenGL | title, menus, world, saving and loading |
-| Windows x64 | yes | not tried | – |
-| Windows ARM64 | yes | not tried | – |
-| macOS, Apple Silicon | not tried | – | – |
+![The title of Forger in front of a snowy village](docs/images/title.jpg)
 
-Not tested so far: a real graphics card, sound from a speaker, playing
-together over the network. The setup programs have been built but not run.
+</div>
 
-## Installers
+Forger is a voxel game: a world of blocks with real light and shadow, rivers
+that flow, villages, animals and steam trains. It comes from
+[anyOS](https://github.com/brianmayclone/anyos), an operating system of its
+own. This repository makes it a normal program for your computer.
 
-GitHub builds them when a version is tagged or when somebody starts the
-workflow "installers" by hand. Other pushes build nothing.
+<table>
+<tr>
+<td width="50%"><img src="docs/images/train.jpg" alt="A steam engine with a carriage on its way through the hills"><br><b>Drive.</b> Steam engines need water and coal.</td>
+<td width="50%"><img src="docs/images/night.jpg" alt="A railway station at night, lit by torches"><br><b>Stay up late.</b> At night torches and windows glow.</td>
+</tr>
+<tr>
+<td><img src="docs/images/animals.jpg" alt="A sheep and a rabbit at the shore of a lake"><br><b>Meet animals.</b> They live on the land around you.</td>
+<td><img src="docs/images/crafting.jpg" alt="The crafting page with recipes"><br><b>Craft.</b> From the first plank to machines.</td>
+</tr>
+</table>
+
+<sub>All pictures are from the game itself, on Linux.</sub>
+
+## Download
+
+Get the newest version from the
+[releases](https://github.com/brianmayclone/forger/releases/latest):
 
 | System | File |
 |---|---|
-| Windows x64, ARM64 | `forger-…-setup.exe`, for the current user, no administrator needed |
-| Debian, Ubuntu | `forger-…-linux-x64.deb` |
-| Other Linux | `forger-…-linux-x64.tar.gz`, start `forger` in it |
-| macOS | `forger-…-macos-arm64.dmg` |
+| **Windows** x64 or ARM64 | `forger-…-setup.exe`, for the current user, no administrator needed |
+| **Debian, Ubuntu** | `forger-…-linux-x64.deb` |
+| **Other Linux** | `forger-…-linux-x64.tar.gz`, start `forger` in it |
+| **macOS**, Apple Silicon | `forger-…-macos-arm64.dmg` |
 
-None of them is signed by a known publisher. Windows therefore may warn before
-the setup starts. macOS refuses the first start; allow it under System
-Settings, Privacy & Security, "Open Anyway".
+You need a graphics card with OpenGL 3.3.
 
-Removing Forger keeps the saved games.
+> [!NOTE]
+> No file is signed by a known publisher. Windows may warn before the setup
+> starts. macOS refuses the first start; allow it under System Settings,
+> Privacy & Security, "Open Anyway".
 
-## Build
+## Controls
+
+| Key | |
+|---|---|
+| <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | Walk |
+| Mouse | Look around, after a click into the window |
+| <kbd>E</kbd> | Inventory and crafting |
+| <kbd>M</kbd> | Map |
+| <kbd>H</kbd> | Helper |
+| <kbd>Esc</kbd> | Pause |
+| <kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd> | Whole screen |
+
+Saved games, settings and `forger.log` are in the folder `.forger` in your
+home folder. They stay when you remove Forger.
+
+## State
+
+Forger is young. "Builds", "starts" and "seen" are different things, so they
+have a column each:
+
+| System | Builds | Starts | Seen by a person |
+|---|---|---|---|
+| Linux x86-64 | ✅ | ✅ | title, menus, world, saving and loading, two games together |
+| Windows ARM64 | ✅ | ✅ | title |
+| macOS, Apple Silicon | ✅ | ✅ | title |
+| Windows x64 | ✅ | not yet | – |
+
+All of this happened on computers that calculate the picture without a
+graphics card. Not tried so far: a real graphics card, sound from a speaker,
+and playing together between two computers.
+
+## How it works
+
+The game is **not** in this repository. Its sources are in anyOS under
+`apps/forger` and are fetched while building, so there is only one Forger.
+Here is what connects it to other systems.
+
+```mermaid
+flowchart LR
+    game["Forger<br>from anyOS, unchanged"] --> libs["Stand-ins for the<br>libraries of anyOS"]
+    libs --> platform["platform<br>window, input, graphics,<br>sound, files, network"]
+    platform --> windows["Windows<br>x64, ARM64"]
+    platform --> linux["Linux<br>x86-64"]
+    platform --> mac["macOS<br>Apple Silicon"]
+```
+
+More about it: [docs/architecture.md](docs/architecture.md).
+
+## Build it yourself
 
 Needed: Python 3, git, [Rust](https://rustup.rs) and a C compiler as linker.
-Linux also needs the development files of ALSA (`libasound2-dev`) and
-`pkg-config`.
+Linux also needs `libasound2-dev` and `pkg-config`.
 
 ```sh
 python3 tools/fetch_anyos.py   # newest anyOS main into ./anyos
@@ -55,10 +111,13 @@ cargo build --release
 FORGER_DATA=$PWD/data target/release/forger
 ```
 
+<details>
+<summary>Another version of anyOS, installers, tests</summary>
+
 `tools/fetch_anyos.py --from FOLDER` takes a local copy of anyOS and
 `--commit ID` a fixed commit. The commit in use is in `anyos/COMMIT`.
 
-The same as installers, for example for Windows on ARM, made on Linux with
+Installers, for example for Windows on ARM, made on Linux with
 [llvm-mingw](https://github.com/mstorsjo/llvm-mingw) and NSIS in `PATH`:
 
 ```sh
@@ -67,16 +126,16 @@ python3 tools/build.py aarch64-pc-windows-gnullvm
 python3 tools/package.py aarch64-pc-windows-gnullvm
 ```
 
-The program needs OpenGL 3.3. Saved games, settings and `forger.log` are in
-`.forger` in your home folder. F11 or Alt+Enter switches to the whole screen.
-
-## Test
-
 `cargo test --workspace` runs the tests of the connecting parts.
-`tools/play.sh` plays a script of input on an invisible screen on Linux
-(needs `xvfb`) and saves pictures. `tools/play_package.py PROGRAM FOLDER`
-starts an installed game on any system and saves a picture of title and world.
-GitHub runs no tests, computer time there costs money.
+`tools/play.sh` plays a script of input on an invisible screen on Linux (needs
+`xvfb`) and saves pictures. `tools/play_package.py PROGRAM FOLDER` starts an
+installed game on any system and saves a picture of title and world.
+
+On GitHub the workflow "installers" builds everything and publishes a release,
+for a tagged version or by hand. "start" starts such a build once for a
+picture. Other pushes build nothing.
+
+</details>
 
 ## License
 

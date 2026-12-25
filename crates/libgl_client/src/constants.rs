@@ -78,4 +78,5 @@ pub const GL_CLAMP_TO_EDGE: GLenum = 0x812F;
 pub const GL_SCISSOR_TEST: GLenum = 0x0C11;
 pub const GL_VENDOR: GLenum = 0x1F00;
 pub const GL_RENDERER: GLenum = 0x1F01;
+pub const GL_MAX_TEXTURE_SIZE: GLenum = 0x0D33;
 pub const GL_VERSION: GLenum = 0x1F02;

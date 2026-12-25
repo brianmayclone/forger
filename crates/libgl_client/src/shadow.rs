@@ -6,7 +6,11 @@ use std::ptr::null;
 
 use crate::{constants::*, gl};
 
+/// Points of the map as the game knows it. It makes the edges that soft.
 const SIZE: u32 = 1024;
+/// The real map is finer that many times. An edge can only move by whole
+/// points, and the sun moves all the time, so coarse ones make it tremble.
+const FINER: u32 = 4;
 const UNIT: u32 = 7;
 
 type V3 = [f32; 3];
@@ -20,6 +24,10 @@ struct Shadow {
     active: bool,
     ready: bool,
     before: [i32; 4],
+    /// A place of the world that is always in the middle of a point of the map.
+    anchor: Option<V3>,
+    /// Points along a side, 0 before the first pass.
+    size: u32,
 }
 
 thread_local! {
@@ -52,8 +60,11 @@ fn multiply(a: &Mat4, b: &Mat4) -> Mat4 {
     std::array::from_fn(|i| (0..4).map(|k| a[k * 4 + i % 4] * b[i / 4 * 4 + k]).sum())
 }
 
+/// How far the player gets from the anchor before it follows.
+const ROPE: f32 = 24.0;
+
 /// The view of the sun on a cube around `target`.
-fn light(eye: V3, target: V3, radius: f32) -> Mat4 {
+fn light(eye: V3, target: V3, radius: f32, anchor: V3, size: u32) -> Mat4 {
     let radius = radius.max(1.0);
     let view = look_at(eye, target);
     let (mut low, mut high) = ([f32::INFINITY; 3], [f32::NEG_INFINITY; 3]);
@@ -74,16 +85,30 @@ fn light(eye: V3, target: V3, radius: f32) -> Mat4 {
     (project[12], project[13], project[14]) = (-(r + l) / (r - l), -(t + b) / (t - b), -(far + near) / (far - near));
     let mut light = multiply(&project, &view);
     // Whole points of the map, so shadows stand still while the player walks.
-    let half = SIZE as f32 / 2.0;
-    for at in [12, 13] {
-        light[at] = (light[at] * half).round() / half;
+    // Counted from a place nearby: the sun turns all the time, and seen from
+    // far away the smallest turn would move the points at random.
+    let half = size as f32 / 2.0;
+    for k in 0..2 {
+        let at = (light[k] * anchor[0] + light[4 + k] * anchor[1] + light[8 + k] * anchor[2] + light[12 + k]) * half;
+        light[12 + k] += (at.round() - at) / half;
     }
     light
+}
+
+/// A processor that plays graphics card has no time for fine maps.
+fn best_size() -> u32 {
+    let card = gl().text(GL_RENDERER).to_lowercase();
+    let slow = ["llvmpipe", "softpipe", "swiftshader", "software"].iter().any(|n| card.contains(n));
+    let wish = std::env::var("FORGER_SHADOWS").ok().and_then(|v| v.parse().ok());
+    let most = gl().number(GL_MAX_TEXTURE_SIZE).max(SIZE as i32) as u32;
+    wish.unwrap_or(if slow { SIZE } else { SIZE * FINER }).clamp(SIZE, most)
 }
 
 impl Shadow {
     fn create(&mut self) {
         let gl = gl();
+        self.size = best_size();
+        let size = self.size as i32;
         gl.gen_textures(1, &mut self.texture);
         gl.bind_texture(GL_TEXTURE_2D, self.texture);
         for (key, value) in [
@@ -94,7 +119,7 @@ impl Shadow {
         ] {
             gl.tex_parameteri(GL_TEXTURE_2D, key, value as i32);
         }
-        gl.tex_image_2d(GL_TEXTURE_2D, 0, 0x81A6, SIZE as i32, SIZE as i32, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, null());
+        gl.tex_image_2d(GL_TEXTURE_2D, 0, 0x81A6, size, size, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, null());
         gl.gen_framebuffers(1, &mut self.framebuffer);
         gl.bind_framebuffer(GL_FRAMEBUFFER, self.framebuffer);
         gl.framebuffer_texture_2d(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, self.texture, 0);
@@ -111,10 +136,13 @@ pub fn shadow_pass_begin(lx: f32, ly: f32, lz: f32, tx: f32, ty: f32, tz: f32, r
         if s.framebuffer == 0 {
             s.create();
         }
-        s.light = light([lx, ly, lz], [tx, ty, tz], radius);
+        let target = [tx, ty, tz];
+        let anchor = s.anchor.filter(|a| (0..3).all(|k| (a[k] - target[k]).abs() < ROPE)).unwrap_or(target);
+        s.anchor = Some(anchor);
+        s.light = light([lx, ly, lz], target, radius, anchor, s.size);
         s.before = crate::VIEWPORT.get();
         crate::bind_framebuffer(GL_FRAMEBUFFER, s.framebuffer);
-        crate::viewport(0, 0, SIZE as i32, SIZE as i32);
+        crate::viewport(0, 0, s.size as i32, s.size as i32);
         gl().clear(GL_DEPTH_BUFFER_BIT);
         (s.active, s.ready) = (true, false);
         true
@@ -149,6 +177,39 @@ pub fn shadow_get_unit() -> u32 {
 pub fn shadow_get_texture() -> u32 {
     SHADOW.with(|s| s.borrow().texture)
 }
+/// Not the real size, see `FINER`.
 pub fn shadow_get_map_size() -> u32 {
     SIZE
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Where a place is on the map, in points.
+    fn on_map(light: &Mat4, p: V3) -> [f32; 2] {
+        [0, 1].map(|k| (light[k] * p[0] + light[4 + k] * p[1] + light[8 + k] * p[2] + light[12 + k]) * SIZE as f32 / 2.0)
+    }
+
+    #[test]
+    fn a_turning_sun_does_not_shake_the_map() {
+        let anchor = [-2968.3, 72.0, -106.7];
+        let sun = |angle: f32, target: V3| {
+            let to = [angle.cos() * 0.8, angle.sin(), 0.5];
+            light(std::array::from_fn(|k| target[k] + to[k] * 60.0), target, 42.0, anchor, SIZE)
+        };
+        let place = anchor.map(|v| v + 5.0);
+        let mut last = on_map(&sun(0.8, anchor), place);
+        for i in 1..200 {
+            let now = on_map(&sun(0.8 + i as f32 * 0.0002, anchor), place);
+            assert!((0..2).all(|k| (now[k] - last[k]).abs() < 0.12), "{i}: {last:?} {now:?}");
+            last = now;
+        }
+        // Somebody who walks moves the map by whole points.
+        for i in 0..50 {
+            let there = on_map(&sun(0.8, [anchor[0] + i as f32 * 0.13, anchor[1], anchor[2]]), place);
+            let first = on_map(&sun(0.8, anchor), place);
+            assert!((0..2).all(|k| { let by = there[k] - first[k]; (by - by.round()).abs() < 0.03 }), "{i}: {first:?} {there:?}");
+        }
+    }
 }

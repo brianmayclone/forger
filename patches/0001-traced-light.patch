@@ -1,9 +1,9 @@
 diff --git a/apps/forger/src/chase.rs b/apps/forger/src/chase.rs
 new file mode 100644
-index 000000000..b3b922e86
+index 000000000..3d205daab
 --- /dev/null
 +++ b/apps/forger/src/chase.rs
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,152 @@
 +//! The camera behind the own vehicle or a swimmer. It looks a little ahead of
 +//! the ride and gives way before a wall comes, so it stays calm in tunnels.
 +
@@ -97,8 +97,9 @@ index 000000000..b3b922e86
 +        self.last = None;
 +    }
 +
-+    /// Where the camera is now. `back` leads away from what it looks at.
-+    pub fn follow(&mut self, solid: impl Fn(i32, i32, i32) -> bool, eye: V3, back: V3, most: f32, now: u32) -> V3 {
++    /// Where the camera is now. `back` leads away from what it looks at. It
++    /// stays below `roof`, the surface of the water for somebody who dives.
++    pub fn follow(&mut self, solid: impl Fn(i32, i32, i32) -> bool, eye: V3, back: V3, most: f32, roof: f32, now: u32) -> V3 {
 +        let up = [0.0, 1.0, 0.0];
 +        let known = self.last.map(|(at, t)| (sub(eye, at), now.wrapping_sub(t) as f32 * 0.001));
 +        self.last = Some((eye, now));
@@ -112,6 +113,11 @@ index 000000000..b3b922e86
 +            self.speed = add(self.speed, scale(sub(scale(by, 1.0 / dt), self.speed), part));
 +        }
 +
++        let rise = |from: V3| way(&solid, from, up, LIFT).min((roof - from[1]).max(0.0));
++        let away = |from: V3| {
++            let far = way(&solid, from, back, most);
++            if back[1] > 0.001 { far.min(((roof - from[1]) / back[1]).max(0.0)) } else { far }
++        };
 +        // The narrowest place of the next moments counts, for both ways.
 +        let (mut lift, mut reach) = (LIFT, most);
 +        let mut present = LIFT;
@@ -120,8 +126,8 @@ index 000000000..b3b922e86
 +            if i > 0 && !fits(&solid, at) {
 +                continue;
 +            }
-+            let high = way(&solid, at, up, LIFT);
-+            let far = way(&solid, add(at, scale(up, high.min(self.lift.is.max(0.1)))), back, most);
++            let high = rise(at);
++            let far = away(add(at, scale(up, high.min(self.lift.is.max(0.1)))));
 +            if i == 0 {
 +                present = high;
 +            }
@@ -129,7 +135,7 @@ index 000000000..b3b922e86
 +        }
 +        if fresh {
 +            self.lift = Ease { is: lift, pace: 0.0 };
-+            self.reach = Ease { is: way(&solid, add(eye, scale(up, lift)), back, most), pace: 0.0 };
++            self.reach = Ease { is: away(add(eye, scale(up, lift))), pace: 0.0 };
 +            self.calm = 0.0;
 +        } else {
 +            let tight = lift < self.lift.is - 0.02 || reach < self.reach.is + 0.05 && reach < most;
@@ -146,7 +152,7 @@ index 000000000..b3b922e86
 +        // Never into the rock, whatever the plan was.
 +        self.lift.hold(present);
 +        let from = add(eye, scale(up, self.lift.is));
-+        self.reach.hold(way(&solid, from, back, most));
++        self.reach.hold(away(from));
 +        add(from, scale(back, self.reach.is))
 +    }
 +}
@@ -217,10 +223,10 @@ index 000000000..ac495969f
 +    Demo::of(Scene::Look)
 +}
 diff --git a/apps/forger/src/game.rs b/apps/forger/src/game.rs
-index 3a1e672b4..0f84c7399 100644
+index 3a1e672b4..6b1aaa012 100644
 --- a/apps/forger/src/game.rs
 +++ b/apps/forger/src/game.rs
-@@ -274,18 +274,15 @@ fn mesh_dirty(s: &mut crate::state::GameState, (px, pz): (i32, i32), view: i32)
+@@ -274,18 +274,19 @@ fn mesh_dirty(s: &mut crate::state::GameState, (px, pz): (i32, i32), view: i32)
  }
  
  /// A place behind the own vehicle or the swimmer, before any wall.
@@ -240,11 +246,15 @@ index 3a1e672b4..0f84c7399 100644
 -    free.last().unwrap_or(from)
 +    let most = if s.player.seat.is_some() { 8.0 } else { 3.25 };
 +    let world = &s.sim.world;
-+    s.chase.follow(|x, y, z| world.is_solid(x, y, z), [x, y, z], back, most, now)
++    // Below water it stays there, else it would show the land with the sight of a diver.
++    let [cx, cy, cz] = [x, y, z].map(player::floor);
++    let air = (cy..cy + 40).find(|&up| world.get_block(cx, up, cz) == block::AIR);
++    let roof = air.filter(|_| s.player.seat.is_none()).map_or(f32::MAX, |up| up as f32 - 0.4);
++    s.chase.follow(|x, y, z| world.is_solid(x, y, z), [x, y, z], back, most, roof, now)
  }
  
  fn show_movers(s: &mut crate::state::GameState, now: u32) {
-@@ -432,7 +429,12 @@ fn run_ingame_tick(s: &mut crate::state::GameState) {
+@@ -432,7 +433,12 @@ fn run_ingame_tick(s: &mut crate::state::GameState) {
          demo.play(s, now);
          s.demo = Some(demo);
      }
@@ -701,7 +711,7 @@ index 73839d25b..73cb45c24 100644
      }
  
 diff --git a/apps/forger/src/render/gpu_shaders.rs b/apps/forger/src/render/gpu_shaders.rs
-index 55c5a362c..c21496c4a 100644
+index 55c5a362c..91277a7a4 100644
 --- a/apps/forger/src/render/gpu_shaders.rs
 +++ b/apps/forger/src/render/gpu_shaders.rs
 @@ -40,9 +40,8 @@ void main() {
@@ -716,16 +726,18 @@ index 55c5a362c..c21496c4a 100644
  "
          )
      };
-@@ -126,6 +125,8 @@ void main() {
+@@ -126,6 +125,10 @@ void main() {
      vec3 right = vec3(1.0 - side.x, 0.0, side.x);
      vec3 down = vec3(0.0, side.y - 1.0, side.y);
      float rock = 0.0;
 +    vec2 beside = uv;
++    vec2 ledge = uv;
 +    float share = 0.0;
++    float bare = 0.0;
      if (vTexCoord.x < 0.0) {
          uv = vec2(-vTexCoord.x, vTexCoord.y) * vec2(16.0, 8.0);
          uv = (floor(uv) + fract(uv) * 0.8 + 0.1) * vec2(0.0625, 0.2);
-@@ -135,28 +136,38 @@ void main() {
+@@ -135,28 +138,37 @@ void main() {
              side = n.y > 0.5 ? vec3(0.0, 1.0, 0.0) : side.x > side.z ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
              flat = vec2(mix(vWorld.x, vWorld.z, side.x), mix(-vWorld.y, vWorld.z, side.y));
              face = floor(vec2(-vTexCoord.x, vTexCoord.y) * vec2(16.0, 8.0));
@@ -744,14 +756,12 @@ index 55c5a362c..c21496c4a 100644
 +            share = clamp(((code - other) * 1.1111 - 0.5 - edge * 0.75) * 2.4 + 0.5, 0.0, 1.0);
 +            vec2 next = vec2(fract(other * 0.0625) * 16.0, floor(other * 0.0625));
              // Soil and snow slip off where it is too steep, below lies rock.
-             float bare = 0.57 - n.y + (texture2D(uVariation, fract(vWorld.xz * 0.11 + vWorld.y * 0.07)).r - 0.43) * 0.4;
+-            float bare = 0.57 - n.y + (texture2D(uVariation, fract(vWorld.xz * 0.11 + vWorld.y * 0.07)).r - 0.43) * 0.4;
 -            face = bare > 0.0 ? (face.x > 6.5 && face.x < 7.5 && face.y < 0.5 ? vec2(15.0, 1.0) : vec2(1.0, 0.0)) : face;
++            bare = 0.57 - n.y + (texture2D(uVariation, fract(vWorld.xz * 0.11 + vWorld.y * 0.07)).r - 0.43) * 0.4;
 +            bare = clamp(bare * 4.5 + 0.5, 0.0, 1.0);
-+            if (bare > 0.0) {
-+                face = share > 0.5 ? next : face;
-+                next = face.x > 6.5 && face.x < 7.5 && face.y < 0.5 ? vec2(15.0, 1.0) : vec2(1.0, 0.0);
-+                share = bare;
-+            }
++            vec2 most = share > 0.5 ? next : face;
++            vec2 cliff = most.x > 6.5 && most.x < 7.5 && most.y < 0.5 ? vec2(15.0, 1.0) : vec2(1.0, 0.0);
              // Large stones, small ones show their pattern. Bent, no stone is
              // like the next.
              rock = face.x < 1.5 && face.x > 0.5 && face.y < 0.5 ? 1.0 : 0.0;
@@ -761,19 +771,21 @@ index 55c5a362c..c21496c4a 100644
 +            uv = (face + fract(mix(flat, large, rock)) * 0.8 + 0.1) * vec2(0.0625, 0.2);
 +            float stone = next.x < 1.5 && next.x > 0.5 && next.y < 0.5 ? 1.0 : 0.0;
 +            beside = (next + fract(mix(flat, large, stone)) * 0.8 + 0.1) * vec2(0.0625, 0.2);
-+            rock = mix(rock, stone, share);
++            float crag = cliff.x < 1.5 ? 1.0 : 0.0;
++            ledge = (cliff + fract(mix(flat, large, crag)) * 0.8 + 0.1) * vec2(0.0625, 0.2);
++            rock = mix(mix(rock, stone, share), crag, bare);
              right = vec3(1.0 - side.x, 0.0, side.x);
              down = vec3(0.0, side.y - 1.0, side.y);
          }
      }
 -    vec4 tex = texture2D(uTexture, uv);
 -    vec4 material = texture2D(uNormalMap, uv);
-+    vec4 tex = mix(texture2D(uTexture, uv), texture2D(uTexture, beside), share);
-+    vec4 material = texture2D(uNormalMap, share > 0.5 ? beside : uv);
++    vec4 tex = mix(mix(texture2D(uTexture, uv), texture2D(uTexture, beside), share), texture2D(uTexture, ledge), bare);
++    vec4 material = texture2D(uNormalMap, bare > 0.5 ? ledge : share > 0.5 ? beside : uv);
      vec3 relief = material.rgb * 2.0 - 1.0;
      float near = clamp(1.3 - vSurface.z * 0.03, 0.0, 1.0);
      vec3 bumped = normalize(right * relief.x * 1.5 * near + down * relief.y * 1.5 * near + n);
-@@ -194,7 +205,8 @@ void main() {
+@@ -194,7 +206,8 @@ void main() {
          float depth = vShadow.z - uShadowTexelSize.x * 1.1 / max(abs(facing), 0.24);
          // Turn the pattern per point. Noise hides better than steps.
          float angle = fract(sin(dot(floor(vWorld.xz * 48.0) + floor(vWorld.y * 48.0), vec2(12.9898, 78.233))) * 43758.5) * 6.2831853;
@@ -783,7 +795,7 @@ index 55c5a362c..c21496c4a 100644
          vec2 tap;
          lit = 0.0;
  ",
-@@ -205,7 +217,7 @@ void main() {
+@@ -205,7 +218,7 @@ void main() {
      shadow_tap!("-0.98", "-0.86"), shadow_tap!("-0.14", "-1.42"),
      shadow_tap!("1.02", "-1.08"), shadow_tap!("1.52", "0.30"),
      "        // Coloured glass between here and the sun.
@@ -792,7 +804,7 @@ index 55c5a362c..c21496c4a 100644
          sun *= vShadow.z > pane.a + 0.0015 ? pane.rgb : vec3(1.0);
          vec2 rim = abs(vShadow.xy - 0.5) * 2.0;
          lit = mix(lit, 1.0, clamp((max(rim.x, rim.y) - 0.85) * 6.7, 0.0, 1.0));
-@@ -271,8 +283,11 @@ pub fn layered() -> [alloc::string::String; 2] {
+@@ -271,8 +284,12 @@ pub fn layered() -> [alloc::string::String; 2] {
          .replace("vec2(mix(vWorld.x, vWorld.z, side.x), mix(-vWorld.y, vWorld.z, side.y))", "vec2(mix(vLocal.x, vLocal.z, side.x), mix(-vLocal.y, vLocal.z, side.y))")
          .replace(&alloc::format!("uv = (face + fract(flat) * 0.8 + 0.1){CELL}"), "uv = flat;")
          .replace(&alloc::format!("uv = (floor(uv) + fract(uv) * 0.8 + 0.1){CELL}"), "face = floor(uv);\n        uv = fract(uv);")
@@ -800,13 +812,14 @@ index 55c5a362c..c21496c4a 100644
 -        .replace("vec4 material = texture2D(uNormalMap, uv);", "vec4 material = vec4(texture2DArray(uNormalMap, layer).rg, 0.0, tex.a);");
 +        .replace(&alloc::format!("uv = (face + fract(mix(flat, large, rock)) * 0.8 + 0.1){CELL}"), "uv = mix(flat, large, rock);")
 +        .replace(&alloc::format!("beside = (next + fract(mix(flat, large, stone)) * 0.8 + 0.1){CELL}"), "beside = mix(flat, large, stone);\n            layers.y = next.x + next.y * 16.0;")
-+        .replace("    vec2 beside = uv;\n", "    vec2 beside = uv;\n    vec2 layers = vec2(0.0);\n")
-+        .replace("vec4 tex = mix(texture2D(uTexture, uv), texture2D(uTexture, beside), share);", "layers.x = face.x + face.y * 16.0;\n    vec4 tex = mix(texture2DArray(uTexture, vec3(uv, layers.x)), texture2DArray(uTexture, vec3(beside, layers.y)), share);")
-+        .replace("vec4 material = texture2D(uNormalMap, share > 0.5 ? beside : uv);", "vec4 material = vec4(texture2DArray(uNormalMap, share > 0.5 ? vec3(beside, layers.y) : vec3(uv, layers.x)).rg, 0.0, tex.a);");
++        .replace("    vec2 beside = uv;\n", "    vec2 beside = uv;\n    vec2 layers = vec2(0.0);\n    float under = 0.0;\n")
++        .replace(&alloc::format!("ledge = (cliff + fract(mix(flat, large, crag)) * 0.8 + 0.1){CELL}"), "ledge = mix(flat, large, crag);\n            under = cliff.x + cliff.y * 16.0;")
++        .replace("vec4 tex = mix(mix(texture2D(uTexture, uv), texture2D(uTexture, beside), share), texture2D(uTexture, ledge), bare);", "layers.x = face.x + face.y * 16.0;\n    vec4 tex = mix(mix(texture2DArray(uTexture, vec3(uv, layers.x)), texture2DArray(uTexture, vec3(beside, layers.y)), share), texture2DArray(uTexture, vec3(ledge, under)), bare);")
++        .replace("vec4 material = texture2D(uNormalMap, bare > 0.5 ? ledge : share > 0.5 ? beside : uv);", "vec4 material = vec4(texture2DArray(uNormalMap, bare > 0.5 ? vec3(ledge, under) : share > 0.5 ? vec3(beside, layers.y) : vec3(uv, layers.x)).rg, 0.0, tex.a);");
      [vs, fs]
  }
  
-@@ -335,7 +350,8 @@ macro_rules! occlusion_tap {
+@@ -335,7 +352,8 @@ macro_rules! occlusion_tap {
      ($x:literal, $y:literal) => {
          concat!(
              "    tap = vec2(", $x, ", ", $y, ");
@@ -816,7 +829,7 @@ index 55c5a362c..c21496c4a 100644
      other = uLens.z / (uLens.w - texture2D(uDepth, tap).r);
      delta = vec3((tap - 0.5) * uLens.xy, 1.0) * other - here;
      far = dot(delta, delta);
-@@ -359,21 +375,25 @@ pub const FS_OCCLUSION: &str = concat!(
+@@ -359,21 +377,25 @@ pub const FS_OCCLUSION: &str = concat!(
  uniform sampler2D uDepth;
  uniform vec4 uLens;
  uniform vec2 uTexel;
@@ -854,7 +867,7 @@ index 55c5a362c..c21496c4a 100644
      vec3 along = abs(a.z) < abs(b.z) ? a : b;
      vec3 below = abs(c.z) < abs(d.z) ? c : d;
      vec3 normal = normalize(cross(below, along));
-@@ -643,6 +663,63 @@ void main() {
+@@ -643,6 +665,63 @@ void main() {
  "
  );
  

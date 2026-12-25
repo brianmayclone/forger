@@ -61,8 +61,14 @@ picture; it will be measured before anything changes.
 Materials are compressed as BC7 and BC5. BC7 is unpacked while loading if the
 driver cannot read it, as on macOS. `FORGER_NO_BC7=1` tries that elsewhere.
 
+## Installers
+
+`tools/build.py` compiles without paths of the computer in the program,
+`tools/package.py` makes the installers with the files in `packaging/`. One
+Linux computer does this for Linux and both kinds of Windows. Only macOS needs
+a Mac, which gets the finished textures and just compiles and packs.
+
 ## Planned
 
-- Packages for Windows (x64, ARM64), Linux and macOS, built by GitHub Actions
 - Ray tracing on RTX cards under Windows, x64 and ARM64, through Vulkan and
   next to OpenGL. The game has to stay the same without it.

@@ -16,13 +16,31 @@ different things, so they have a column each:
 
 | System | Builds | Starts | Seen |
 |---|---|---|---|
-| Linux x86-64 | yes | yes, with Mesa's software OpenGL | title and world |
-| Windows x64 | not tried | – | – |
-| Windows ARM64 | not tried | – | – |
+| Linux x86-64 | yes | yes, with Mesa's software OpenGL | title, menus, world, saving and loading |
+| Windows x64 | yes | not tried | – |
+| Windows ARM64 | yes | not tried | – |
 | macOS, Apple Silicon | not tried | – | – |
 
-Not tested so far: a real graphics card, sound from a speaker, a real mouse
-and keyboard, saving and loading, playing together.
+Not tested so far: a real graphics card, sound from a speaker, playing
+together over the network. The setup programs have been built but not run.
+
+## Installers
+
+GitHub builds them when a version is tagged or when somebody starts the
+workflow "installers" by hand. Other pushes build nothing.
+
+| System | File |
+|---|---|
+| Windows x64, ARM64 | `forger-…-setup.exe`, for the current user, no administrator needed |
+| Debian, Ubuntu | `forger-…-linux-x64.deb` |
+| Other Linux | `forger-…-linux-x64.tar.gz`, start `forger` in it |
+| macOS | `forger-…-macos-arm64.dmg` |
+
+None of them is signed by a known publisher. Windows therefore may warn before
+the setup starts. macOS refuses the first start; allow it under System
+Settings, Privacy & Security, "Open Anyway".
+
+Removing Forger keeps the saved games.
 
 ## Build
 
@@ -40,6 +58,15 @@ FORGER_DATA=$PWD/data target/release/forger
 `tools/fetch_anyos.py --from FOLDER` takes a local copy of anyOS and
 `--commit ID` a fixed commit. The commit in use is in `anyos/COMMIT`.
 
+The same as installers, for example for Windows on ARM, made on Linux with
+[llvm-mingw](https://github.com/mstorsjo/llvm-mingw) and NSIS in `PATH`:
+
+```sh
+rustup target add aarch64-pc-windows-gnullvm
+python3 tools/build.py aarch64-pc-windows-gnullvm
+python3 tools/package.py aarch64-pc-windows-gnullvm
+```
+
 The program needs OpenGL 3.3. Saved games, settings and `forger.log` are in
 `.forger` in your home folder. F11 or Alt+Enter switches to the whole screen.
 
@@ -47,7 +74,9 @@ The program needs OpenGL 3.3. Saved games, settings and `forger.log` are in
 
 `cargo test --workspace` runs the tests of the connecting parts.
 `tools/play.sh` plays a script of input on an invisible screen on Linux
-(needs `xvfb`) and saves pictures.
+(needs `xvfb`) and saves pictures. `tools/play_package.py PROGRAM FOLDER`
+starts an installed game on any system and saves a picture of title and world.
+GitHub runs no tests, computer time there costs money.
 
 ## License
 

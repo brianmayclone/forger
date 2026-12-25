@@ -1,0 +1,28 @@
+#!/usr/bin/env python3
+"""Build the program for some systems the way it is handed out.
+
+    tools/build.py x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm
+
+Like `cargo build --release`, but the paths of this computer stay out of it.
+"""
+import os
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def main():
+    cargo = pathlib.Path(os.environ.get("CARGO_HOME") or pathlib.Path.home() / ".cargo")
+    for target in sys.argv[1:]:
+        flags = [f"--remap-path-prefix={cargo}=/cargo", f"--remap-path-prefix={ROOT}=/forger"]
+        # These replace the flags in .cargo/config.toml.
+        if "windows" in target:
+            flags += ["-C", "target-feature=+crt-static"]
+        env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags))
+        subprocess.run(["cargo", "build", "--release", "--locked", "--target", target], cwd=ROOT, env=env, check=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,2 @@
+25000 picture world.png
+26000 quit

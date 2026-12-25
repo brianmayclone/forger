@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Forger
+Comment=Build, craft and explore
+Comment[de]=Bauen, herstellen und entdecken
+Exec=forger
+Icon=forger
+Categories=Game;
+StartupWMClass=forger

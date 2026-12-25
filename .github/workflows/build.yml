@@ -1,0 +1,161 @@
+name: installers
+
+# Computer time costs money. So this runs only when a version is tagged or
+# somebody starts it, builds once and leaves tests to the developers.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      anyos:
+        description: Commit of anyOS
+        default: main
+      macos:
+        description: Also build for macOS
+        type: boolean
+        default: true
+      start:
+        description: Also start the game on Windows and macOS for a picture
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  # Linux computers are the cheapest, so they do everything they can: both
+  # kinds of Windows, their setup programs and the textures for macOS.
+  linux-windows:
+    # An older system, so the program also runs on older ones.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 25
+    env:
+      ANYOS_COMMIT: ${{ inputs.anyos || 'main' }}
+      TARGETS: x86_64-unknown-linux-gnu x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm
+      MINGW: llvm-mingw-20261215-ucrt-ubuntu-22.04-x86_64
+      MINGW_SHA256: 7f4e94c4c3a22644d55d161c15c3c0cb4aae2373a83af87e460bb8c0af7058be
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target/*/release/.fingerprint
+            target/*/release/build
+            target/*/release/deps
+          key: linux-windows-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Get the tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends libasound2-dev pkg-config nsis python3-tomli
+          curl -sSfLo mingw.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/$MINGW.tar.xz"
+          echo "$MINGW_SHA256  mingw.tar.xz" | sha256sum -c
+          tar xf mingw.tar.xz -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/$MINGW/bin" >> "$GITHUB_PATH"
+          rustup target add x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm
+      - run: python3 tools/fetch_anyos.py
+      - run: python3 tools/data.py
+      - run: python3 tools/build.py $TARGETS
+      - run: for target in $TARGETS; do python3 tools/package.py $target; done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-linux-windows
+          path: |
+            dist/*.exe
+            dist/*.deb
+            dist/*.tar.gz
+          compression-level: 0
+          retention-days: 7
+      - run: tar czf shared.tar.gz anyos data
+      - uses: actions/upload-artifact@v4
+        with: { name: shared, path: shared.tar.gz, compression-level: 0, retention-days: 1 }
+
+  # Costs ten times as much per minute, so it only compiles and packs.
+  macos:
+    needs: linux-windows
+    if: github.event_name == 'push' || inputs.macos
+    runs-on: macos-15
+    timeout-minutes: 20
+    env: { MACOSX_DEPLOYMENT_TARGET: '11.0' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target/*/release/.fingerprint
+            target/*/release/build
+            target/*/release/deps
+          key: macos-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - uses: actions/download-artifact@v4
+        with: { name: shared }
+      - run: tar xzf shared.tar.gz
+      - run: rustup target add aarch64-apple-darwin
+      - run: python3 tools/build.py aarch64-apple-darwin
+      - run: python3 tools/package.py aarch64-apple-darwin
+      - uses: actions/upload-artifact@v4
+        with: { name: installers-macos, path: dist/*.dmg, compression-level: 0, retention-days: 7 }
+      - name: Start
+        if: inputs.start
+        timeout-minutes: 3
+        run: python3 tools/play_package.py dist/forger-*-macos-arm64/Forger.app/Contents/MacOS/forger pictures title
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.start
+        with: { name: pictures-macos-arm64, path: 'pictures/*.*', retention-days: 7 }
+
+  # Only by hand. Installs without questions, starts once, saves a picture.
+  start-windows:
+    needs: linux-windows
+    if: inputs.start
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x64, runner: windows-2022, system: UCRT64, prefix: ucrt64, packages: mingw-w64-ucrt-x86_64-mesa }
+          - { arch: arm64, runner: windows-11-arm, system: CLANGARM64, prefix: clangarm64, packages: mingw-w64-clang-aarch64-mesa }
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: installers-linux-windows }
+      # These computers have no graphics card. Mesa stands in for it, only
+      # here and never in the installers.
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with: { msystem: '${{ matrix.system }}', install: '${{ matrix.packages }}' }
+      - name: Install and start
+        shell: pwsh
+        env: { GALLIUM_DRIVER: llvmpipe }
+        run: |
+          Start-Process -Wait (Get-Item *-windows-${{ matrix.arch }}-setup.exe) /S
+          $folder = "$env:LOCALAPPDATA\Programs\Forger"
+          $bin = "${{ steps.msys2.outputs.msys2-location }}\${{ matrix.prefix }}\bin"
+          Copy-Item "$bin\opengl32.dll", "$bin\libgallium_wgl.dll" $folder
+          $env:PATH += ";$bin"
+          python tools/play_package.py "$folder\Forger.exe" pictures title
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'pictures-windows-${{ matrix.arch }}', path: 'pictures/*.*', retention-days: 7 }
+
+  # A draft that nobody sees until the owner publishes it.
+  draft:
+    needs: [linux-windows, macos]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: write }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { pattern: installers-*, merge-multiple: true }
+      - run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --title "Forger $GITHUB_REF_NAME" forger-*
+        env: { GH_TOKEN: '${{ github.token }}' }

@@ -46,6 +46,10 @@ Get the newest version from the
 
 You need a graphics card with OpenGL 3.3.
 
+**Ray tracing** is an experiment and off at first. Turn it on under Settings,
+Picture. It needs a card and driver with ray queries in Vulkan, such as
+NVIDIA RTX. Without one the game looks and runs as before.
+
 > [!NOTE]
 > No file is signed by a known publisher. Windows may warn before the setup
 > starts. macOS refuses the first start; allow it under System Settings,
@@ -77,9 +81,10 @@ have a column each:
 | Windows x64, ARM64 | ✅ | ✅ | title |
 | macOS, Apple Silicon | ✅ | ✅ | title |
 
-All of this happened on computers that calculate the picture without a
-graphics card. Not tried so far: a real graphics card, sound from a speaker,
-and playing together between two computers.
+Most of this happened on computers that calculate the picture without a
+graphics card. On a real one a player had steady 60 pictures per second.
+Not tried so far: ray tracing on a real card, sound from a speaker, and
+playing together between two computers.
 
 ## How it works
 

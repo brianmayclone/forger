@@ -89,6 +89,7 @@ functions! {
     gen_vertex_arrays = "glGenVertexArrays"(n: i32, ids: *mut u32);
     generate_mipmap = "glGenerateMipmap"(target: u32);
     get_attrib_location = "glGetAttribLocation"(program: u32, name: *const c_char) -> i32;
+    get_buffer_sub_data = "glGetBufferSubData"(target: u32, offset: isize, size: isize, data: *mut c_void);
     get_error = "glGetError"() -> u32;
     get_integerv = "glGetIntegerv"(key: u32, out: *mut i32);
     get_program_info_log = "glGetProgramInfoLog"(program: u32, room: i32, len: *mut i32, text: *mut c_char);

@@ -1,0 +1,12 @@
+[package]
+name = "forger_trace"
+description = "Follows rays of light with Vulkan, on RTX cards and others that can"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ash = "0.38"
+
+[build-dependencies]
+naga = { version = "31", features = ["wgsl-in", "spv-out"] }

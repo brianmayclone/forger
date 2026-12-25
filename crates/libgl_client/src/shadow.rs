@@ -72,7 +72,13 @@ fn light(eye: V3, target: V3, radius: f32) -> Mat4 {
     let mut project = [0.0; 16];
     (project[0], project[5], project[10], project[15]) = (2.0 / (r - l), 2.0 / (t - b), -2.0 / (far - near), 1.0);
     (project[12], project[13], project[14]) = (-(r + l) / (r - l), -(t + b) / (t - b), -(far + near) / (far - near));
-    multiply(&project, &view)
+    let mut light = multiply(&project, &view);
+    // Whole points of the map, so shadows stand still while the player walks.
+    let half = SIZE as f32 / 2.0;
+    for at in [12, 13] {
+        light[at] = (light[at] * half).round() / half;
+    }
+    light
 }
 
 impl Shadow {

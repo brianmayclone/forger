@@ -95,9 +95,6 @@ pub fn bind_framebuffer(target: GLenum, id: u32) {
     BOUND.set(id);
     gl().bind_framebuffer(target, real(id, SCREEN.with(|s| s.borrow().framebuffer)));
 }
-pub(crate) fn bound_framebuffer() -> u32 {
-    BOUND.get()
-}
 pub fn framebuffer_texture_2d(target: GLenum, place: GLenum, kind: GLenum, texture: u32, level: i32) {
     gl().framebuffer_texture_2d(target, place, kind, texture, level);
 }

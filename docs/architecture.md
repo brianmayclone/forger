@@ -61,6 +61,20 @@ picture; it will be measured before anything changes.
 Materials are compressed as BC7 and BC5. BC7 is unpacked while loading if the
 driver cannot read it, as on macOS. `FORGER_NO_BC7=1` tries that elsewhere.
 
+## Ray tracing
+
+`trace` follows rays with Vulkan 1.2 and ray queries, next to OpenGL. The
+library is loaded while the game runs, so the game also starts without Vulkan.
+Meshes of the land and of everything that moves go into it as they go to
+OpenGL. Per picture it finds the light of the sun, the sky and the lamps and
+one bounce, smooths it over time and space, and gives back two textures.
+
+`libgl_client::rays` is what the game sees of it. The game replaces a few
+lines of its ground shader only if `rays_available` says yes and the player
+has turned it on. `FORGER_RAYS=off` hides it, `FORGER_RAYS=any` also takes
+Vulkan on the processor, which is slow but shows the picture. `forger.log`
+has the time per picture.
+
 ## Installers
 
 `tools/build.py` compiles without paths of the computer in the program,
@@ -70,5 +84,5 @@ a Mac, which gets the finished textures and just compiles and packs.
 
 ## Planned
 
-- Ray tracing on RTX cards under Windows, x64 and ARM64, through Vulkan and
-  next to OpenGL. The game has to stay the same without it.
+- DLSS, where the card and the system have it.
+- Traced light stays on the card instead of a way through main memory.

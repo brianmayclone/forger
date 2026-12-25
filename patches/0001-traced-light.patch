@@ -1,0 +1,1477 @@
+diff --git a/apps/forger/src/chase.rs b/apps/forger/src/chase.rs
+new file mode 100644
+index 000000000..b3b922e86
+--- /dev/null
++++ b/apps/forger/src/chase.rs
+@@ -0,0 +1,146 @@
++//! The camera behind the own vehicle or a swimmer. It looks a little ahead of
++//! the ride and gives way before a wall comes, so it stays calm in tunnels.
++
++use crate::math::{add, scale, sub, V3};
++
++/// Room the camera needs to every side.
++const ROOM: f32 = 0.22;
++/// How far above the head the view turns.
++const LIFT: f32 = 0.9;
++/// Seconds of the ride that count, the present first.
++const SOON: [f32; 8] = [0.0, 0.12, 0.25, 0.4, 0.6, 0.8, 1.0, 1.2];
++/// Seconds without anything in the way before it goes back again.
++const CALM: f32 = 0.8;
++
++/// A length that starts and stops softly.
++#[derive(Default)]
++struct Ease {
++    is: f32,
++    pace: f32,
++}
++
++impl Ease {
++    /// A spring without any swinging, exact for every length of a picture.
++    fn go(&mut self, goal: f32, seconds: f32, dt: f32) {
++        let k = 2.0 / seconds;
++        let x = k * dt;
++        let fade = 1.0 / (1.0 + x + 0.48 * x * x + 0.235 * x * x * x);
++        let off = self.is - goal;
++        let push = (self.pace + k * off) * dt;
++        self.pace = (self.pace - k * push) * fade;
++        self.is = goal + (off + push) * fade;
++    }
++
++    /// Hold it below a wall that is there now.
++    fn hold(&mut self, most: f32) {
++        if self.is > most {
++            (self.is, self.pace) = (most, self.pace.min(0.0));
++        }
++    }
++}
++
++#[derive(Default)]
++pub struct Chase {
++    /// Eye and time of the last picture.
++    last: Option<(V3, u32)>,
++    speed: V3,
++    lift: Ease,
++    reach: Ease,
++    /// Seconds since something was in the way.
++    calm: f32,
++}
++
++fn floor(v: f32) -> i32 {
++    let whole = v as i32;
++    whole - (v < whole as f32) as i32
++}
++
++/// Whether the camera fits here.
++fn fits(solid: &impl Fn(i32, i32, i32) -> bool, p: V3) -> bool {
++    (0..8).all(|k| {
++        let at = |i: usize| floor(p[i] + if k >> i & 1 == 0 { -ROOM } else { ROOM });
++        !solid(at(0), at(1), at(2))
++    })
++}
++
++/// The way from a place that is free, without steps in the result.
++fn way(solid: &impl Fn(i32, i32, i32) -> bool, from: V3, to: V3, most: f32) -> f32 {
++    const STEP: f32 = 0.2;
++    let free = |far: f32| fits(solid, add(from, scale(to, far)));
++    let (mut good, mut bad) = (0.0, STEP.min(most));
++    while free(bad) {
++        good = bad;
++        if good >= most {
++            return most;
++        }
++        bad = (bad + STEP).min(most);
++    }
++    for _ in 0..6 {
++        let middle = (good + bad) * 0.5;
++        if free(middle) {
++            good = middle;
++        } else {
++            bad = middle;
++        }
++    }
++    good
++}
++
++impl Chase {
++    pub fn forget(&mut self) {
++        self.last = None;
++    }
++
++    /// Where the camera is now. `back` leads away from what it looks at.
++    pub fn follow(&mut self, solid: impl Fn(i32, i32, i32) -> bool, eye: V3, back: V3, most: f32, now: u32) -> V3 {
++        let up = [0.0, 1.0, 0.0];
++        let known = self.last.map(|(at, t)| (sub(eye, at), now.wrapping_sub(t) as f32 * 0.001));
++        self.last = Some((eye, now));
++        // Not a ride but another place, or the first picture.
++        let fresh = !matches!(known, Some((by, dt)) if dt < 0.5 && by.iter().all(|v| v.abs() < 4.0));
++        let (by, dt) = known.filter(|_| !fresh).unwrap_or(([0.0; 3], 0.0));
++        if fresh {
++            self.speed = [0.0; 3];
++        } else if dt > 0.0 {
++            let part = (dt * 8.0).min(1.0);
++            self.speed = add(self.speed, scale(sub(scale(by, 1.0 / dt), self.speed), part));
++        }
++
++        // The narrowest place of the next moments counts, for both ways.
++        let (mut lift, mut reach) = (LIFT, most);
++        let mut present = LIFT;
++        for (i, t) in SOON.into_iter().enumerate() {
++            let at = add(eye, scale(self.speed, t));
++            if i > 0 && !fits(&solid, at) {
++                continue;
++            }
++            let high = way(&solid, at, up, LIFT);
++            let far = way(&solid, add(at, scale(up, high.min(self.lift.is.max(0.1)))), back, most);
++            if i == 0 {
++                present = high;
++            }
++            (lift, reach) = (lift.min(high), reach.min(far));
++        }
++        if fresh {
++            self.lift = Ease { is: lift, pace: 0.0 };
++            self.reach = Ease { is: way(&solid, add(eye, scale(up, lift)), back, most), pace: 0.0 };
++            self.calm = 0.0;
++        } else {
++            let tight = lift < self.lift.is - 0.02 || reach < self.reach.is + 0.05 && reach < most;
++            self.calm = if tight { 0.0 } else { self.calm + dt };
++            for (ease, goal) in [(&mut self.lift, lift), (&mut self.reach, reach)] {
++                if goal < ease.is {
++                    ease.go(goal, 0.35, dt);
++                } else {
++                    // Wait where it is until the way back stays free.
++                    ease.go(if self.calm > CALM { goal } else { ease.is }, 1.2, dt);
++                }
++            }
++        }
++        // Never into the rock, whatever the plan was.
++        self.lift.hold(present);
++        let from = add(eye, scale(up, self.lift.is));
++        self.reach.hold(way(&solid, from, back, most));
++        add(from, scale(back, self.reach.is))
++    }
++}
+diff --git a/apps/forger/src/demo.rs b/apps/forger/src/demo.rs
+index 0e42286e4..8e5bc9ba7 100644
+--- a/apps/forger/src/demo.rs
++++ b/apps/forger/src/demo.rs
+@@ -28,6 +28,8 @@ pub mod crypt;
+ pub mod portraits;
+ #[path = "demo/sandbox.rs"]
+ pub mod sandbox;
++#[path = "demo/cave.rs"]
++pub mod cave;
+ #[path = "demo/chapel.rs"]
+ pub mod chapel;
+ #[path = "demo/chemistry.rs"]
+diff --git a/apps/forger/src/demo/cave.rs b/apps/forger/src/demo/cave.rs
+new file mode 100644
+index 000000000..ac495969f
+--- /dev/null
++++ b/apps/forger/src/demo/cave.rs
+@@ -0,0 +1,47 @@
++//! A cave with pillars, two torches, coloured walls and a shaft to the sky:
++//! everything that shows how light finds its way.
++
++use super::{Demo, Scene};
++use crate::block::*;
++use crate::state::GameState;
++
++const WIDE: i32 = 10;
++const LONG: i32 = 18;
++
++pub fn cave(s: &mut GameState) -> Demo {
++    let (x, _, z) = s.sim.world.spawn();
++    let (x, z) = (x as i32, z as i32 - 18);
++    s.sim.world.ensure_chunks_around(x, z, 3);
++    let y = s.sim.world.height(x, z).max(66);
++    let mut set = |c: [i32; 3], id| s.sim.world.set_block(x + c[0], y + c[1], z + c[2], id);
++    for (i, k) in (-WIDE - 3..=WIDE + 3).flat_map(|i| (-3..=LONG + 3).map(move |k| (i, k))) {
++        // Uneven walls, floor and ceiling, always the same.
++        let rough = |a: i32| ((i * 7 + k * 13 + a) * 2654435 >> 7).rem_euclid(3) / 2;
++        let inside = i.abs() < WIDE - rough(1) && (1 + rough(2)..LONG).contains(&k);
++        let ceiling = 7 - i.abs() / 4 - rough(3);
++        for h in -4..=11 {
++            let hollow = inside && (1..ceiling).contains(&h);
++            set([i, h, k], if hollow { AIR } else { STONE });
++        }
++        (12..=18).for_each(|h| set([i, h, k], AIR));
++    }
++    // Clay and bricks give their red to the stones beside them.
++    for (k, h) in (4..9).flat_map(|k| (1..4).map(move |h| (k, h))) {
++        (WIDE - 3..WIDE).for_each(|i| set([-i, h, k], BRICK));
++    }
++    // The shaft, with grass where its light falls.
++    for (i, k) in (4..7).flat_map(|i| (4..7).map(move |k| (i, k))) {
++        (1..=11).for_each(|h| set([i, h, k], AIR));
++        set([i, 0, k], GRASS);
++    }
++    for (i, k) in [(-3, 6), (1, 4), (-1, 11), (4, 12)] {
++        (1..8).for_each(|h| set([i, h, k], WOOD_LOG));
++    }
++    for (i, k) in [(-5, 9), (2, 8)] {
++        set([i, 1, k], COBBLESTONE);
++        set([i, 2, k], TORCH);
++    }
++    s.player.move_to(x as f32 + 0.5, y as f32 + 1.0, (z + LONG) as f32 - 1.5);
++    (s.player.yaw, s.player.pitch) = (0.0, 0.05);
++    Demo::of(Scene::Look)
++}
+diff --git a/apps/forger/src/game.rs b/apps/forger/src/game.rs
+index 3a1e672b4..0f84c7399 100644
+--- a/apps/forger/src/game.rs
++++ b/apps/forger/src/game.rs
+@@ -274,18 +274,15 @@ fn mesh_dirty(s: &mut crate::state::GameState, (px, pz): (i32, i32), view: i32)
+ }
+ 
+ /// A place behind the own vehicle or the swimmer, before any wall.
+-fn look_from_outside(s: &crate::state::GameState) -> [f32; 3] {
+-    use crate::math::{add, scale, sin_cos};
++fn look_from_outside(s: &mut crate::state::GameState, now: u32) -> [f32; 3] {
++    use crate::math::{scale, sin_cos};
+     let (x, y, z) = s.player.eye_position();
+     let (up, level) = sin_cos(-s.player.pitch);
+     let (side, ahead) = sin_cos(s.player.yaw);
+     let back = scale([side * level, up, -ahead * level], -1.0);
+-    let from = [x, y + 0.9, z];
+-    let free = (1..=if s.player.seat.is_some() { 32 } else { 13 }).map(|i| add(from, scale(back, i as f32 * 0.25))).take_while(|p| {
+-        let [x, y, z] = p.map(player::floor);
+-        !s.sim.world.is_solid(x, y, z) && !s.sim.world.is_solid(x, player::floor(p[1] - 0.3), z)
+-    });
+-    free.last().unwrap_or(from)
++    let most = if s.player.seat.is_some() { 8.0 } else { 3.25 };
++    let world = &s.sim.world;
++    s.chase.follow(|x, y, z| world.is_solid(x, y, z), [x, y, z], back, most, now)
+ }
+ 
+ fn show_movers(s: &mut crate::state::GameState, now: u32) {
+@@ -432,7 +429,12 @@ fn run_ingame_tick(s: &mut crate::state::GameState) {
+         demo.play(s, now);
+         s.demo = Some(demo);
+     }
+-    let [ex, ey, ez] = if s.outside { look_from_outside(s) } else { [ex, ey, ez] };
++    let [ex, ey, ez] = if s.outside {
++        look_from_outside(s, now)
++    } else {
++        s.chase.forget();
++        [ex, ey, ez]
++    };
+     s.renderer.movers.eye = [ex, ey, ez];
+     show_movers(s, now);
+     show_weather(s, [ex, ey, ez], now);
+diff --git a/apps/forger/src/main.rs b/apps/forger/src/main.rs
+index 65ae5a5c0..b7335d40a 100644
+--- a/apps/forger/src/main.rs
++++ b/apps/forger/src/main.rs
+@@ -13,6 +13,7 @@ use libgl_client as gl;
+ mod archery;
+ mod audio;
+ mod block;
++mod chase;
+ mod circuit;
+ mod fire;
+ mod game;
+@@ -309,6 +310,7 @@ fn main() {
+             page: 0,
+             lab: None,
+             outside: false,
++            chase: Default::default(),
+             fps_last_ms: anyos_std::sys::uptime_ms(),
+             fps_display: 0,
+             upscale_buffer: vec![0u32; (canvas_w * canvas_h) as usize],
+@@ -338,6 +340,12 @@ fn main() {
+             state::load_runtime_world(s, save::fresh_world(number("--seed=").unwrap_or(164), number("--land=").unwrap_or(0) as u8, opts.split_whitespace().any(|arg| arg == "--tasks")));
+             s.app_mode = AppMode::InGame;
+             s.settings.shadows_enabled = true;
++            // --rays: with traced light, if the card can.
++            s.settings.rays |= opts.split_whitespace().any(|arg| arg == "--rays");
++            // --taa: edges from several pictures.
++            if opts.split_whitespace().any(|arg| arg == "--taa") {
++                s.settings.smoothing = settings::Smoothing::Pictures;
++            }
+             // --lessons: with the introduction, as at the very first time.
+             let first = opts.split_whitespace().any(|arg| arg == "--lessons");
+             s.lessons = lessons::Lessons::new(if first { 0 } else { lessons::ALL });
+@@ -404,6 +412,9 @@ fn main() {
+             if opts.split_whitespace().any(|arg| arg == "--chapel") {
+                 s.demo = Some(demo::chapel::chapel(s));
+             }
++            if opts.split_whitespace().any(|arg| arg == "--cave") {
++                s.demo = Some(demo::cave::cave(s));
++            }
+             if opts.split_whitespace().any(|arg| arg == "--casting") {
+                 s.demo = Some(demo::casting::casting(s));
+             }
+diff --git a/apps/forger/src/menu.rs b/apps/forger/src/menu.rs
+index c8cae90ba..88335a52f 100644
+--- a/apps/forger/src/menu.rs
++++ b/apps/forger/src/menu.rs
+@@ -15,6 +15,8 @@ use crate::state::{AppMode, GameState};
+ 
+ #[path = "menu/keys.rs"]
+ mod keys;
++#[path = "menu/settings.rs"]
++mod settings;
+ #[path = "menu/view.rs"]
+ mod view;
+ use view::{Input, View, ROW};
+@@ -41,6 +43,8 @@ pub struct Menu {
+     status: String,
+     logo: Vec<u32>,
+     own_address: String,
++    /// The part of the settings in view: the picture or the game.
++    part: u8,
+     /// Where the page with the keys was opened.
+     keys_from: Option<AppMode>,
+ }
+@@ -138,7 +142,7 @@ fn pages(m: &mut Menu, s: &GameState) -> Option<Action> {
+         AppMode::Paused => pause_page(m, &mut v, s),
+         AppMode::WorldSelect => worlds(m, &mut v, s),
+         AppMode::Together => together(m, &mut v, s),
+-        AppMode::Settings => settings(&mut v, s),
++        AppMode::Settings => settings::draw(m, &mut v, s),
+         AppMode::Keys => keys::draw(&mut v),
+         AppMode::InGame => None,
+     };
+@@ -331,54 +335,6 @@ fn together(m: &mut Menu, v: &mut View, s: &GameState) -> Option<Action> {
+     out
+ }
+ 
+-fn settings(v: &mut View, s: &GameState) -> Option<Action> {
+-    let fly = s.in_world && !s.vitals.survival;
+-    let rows = 10 + fly as i32;
+-    let (x, mut y, w, foot) = page(v, t("Settings"), 74 + rows * ROW + 70);
+-    let mut c = s.settings.clone();
+-    let mut changed = false;
+-    let mut next = || {
+-        y += ROW;
+-        y - ROW
+-    };
+-    let mut quality = c.graphics_quality_index();
+-    if v.choice(x, next(), w, t("Graphics quality"), t("Fast|Normal|High"), &mut quality) {
+-        c.set_graphics_quality_from_index(quality);
+-        changed = true;
+-    }
+-    changed |= v.switch(x, next(), w, t("Shadows"), &mut c.shadows_enabled);
+-    let mut shadow = c.shadow_quality_index();
+-    if v.choice(x, next(), w, t("Shadow quality"), t("Soft|Normal|Sharp"), &mut shadow) {
+-        c.set_shadow_quality_from_index(shadow);
+-        changed = true;
+-    }
+-    changed |= v.switch(x, next(), w, t("Water reflections"), &mut c.reflections);
+-    let mut day = c.day_length as u32;
+-    if v.choice(x, next(), w, t("Day length"), t("Short|Normal|Long"), &mut day) {
+-        c.day_length = [DayLength::Short, DayLength::Normal, DayLength::Long][day as usize % 3];
+-        changed = true;
+-    }
+-    changed |= v.switch(x, next(), w, t("Weather and seasons"), &mut c.weather);
+-    changed |= v.switch(x, next(), w, t("Show tasks"), &mut c.tasks);
+-    changed |= v.slider(x, next(), w, t("Volume"), &mut c.volume);
+-    changed |= v.slider(x, next(), w, t("Mouse speed"), &mut c.mouse_speed);
+-    changed |= v.switch(x, next(), w, t("Show frame rate"), &mut c.show_fps);
+-    let mut out = changed.then(|| Action::Settings(c));
+-    if fly {
+-        let mut on = s.player.is_flying();
+-        if v.switch(x, next(), w, t("Fly"), &mut on) {
+-            out = Some(Action::Fly(on));
+-        }
+-    }
+-    if v.button(x + 132, foot, 180, t("Keys and mouse"), false) {
+-        out = Some(Action::Go(AppMode::Keys));
+-    }
+-    if v.button(x, foot, 120, t("Back"), false) {
+-        out = Some(Action::Back);
+-    }
+-    out
+-}
+-
+ fn perform(s: &mut GameState, action: Action) {
+     if let Some(sound) = s.sound.as_mut().filter(|_| !matches!(action, Action::Settings(_))) {
+         sound.near(crate::audio::sounds::CLICK, 0.6);
+diff --git a/apps/forger/src/menu/settings.rs b/apps/forger/src/menu/settings.rs
+new file mode 100644
+index 000000000..a6d851878
+--- /dev/null
++++ b/apps/forger/src/menu/settings.rs
+@@ -0,0 +1,81 @@
++//! The settings in two parts, the picture and the game.
++
++use anyos_std::i18n::t;
++
++use super::view::{View, ROW};
++use super::{page, Action, Menu};
++use crate::settings::{DayLength, Smoothing};
++use crate::state::{AppMode, GameState};
++
++/// Rows of the larger part, so the page keeps its size.
++const ROWS: i32 = 7;
++const TABS: i32 = 46;
++
++pub(super) fn draw(m: &mut Menu, v: &mut View, s: &GameState) -> Option<Action> {
++    let (x, top, w, foot) = page(v, t("Settings"), 74 + TABS + ROWS * ROW + 70);
++    for (part, name) in ["Picture", "Game"].into_iter().enumerate() {
++        if v.button(x + part as i32 * (w / 2 + 4), top, w / 2 - 4, t(name), m.part == part as u8) {
++            m.part = part as u8;
++        }
++    }
++    let mut y = top + TABS;
++    let mut next = || {
++        y += ROW;
++        y - ROW
++    };
++    let mut c = s.settings.clone();
++    let mut changed = false;
++    let mut out = None;
++    if m.part == 0 {
++        let mut quality = c.graphics_quality_index();
++        if v.choice(x, next(), w, t("Graphics quality"), t("Fast|Normal|High"), &mut quality) {
++            c.set_graphics_quality_from_index(quality);
++            changed = true;
++        }
++        changed |= v.switch(x, next(), w, t("Shadows"), &mut c.shadows_enabled);
++        let mut shadow = c.shadow_quality_index();
++        if v.choice(x, next(), w, t("Shadow quality"), t("Soft|Normal|Sharp"), &mut shadow) {
++            c.set_shadow_quality_from_index(shadow);
++            changed = true;
++        }
++        changed |= v.switch(x, next(), w, t("Water reflections"), &mut c.reflections);
++        // Only the picture of a graphics card has edges to smooth.
++        if s.renderer.smooths() {
++            let mut smoothing = c.smoothing as u32;
++            if v.choice(x, next(), w, t("Antialiasing"), t("Off|Fast|Smooth"), &mut smoothing) {
++                c.smoothing = Smoothing::ALL[smoothing as usize % 3];
++                changed = true;
++            }
++        }
++        if s.renderer.rays_available() {
++            changed |= v.switch(x, next(), w, t("Ray tracing"), &mut c.rays);
++        }
++        changed |= v.switch(x, next(), w, t("Show frame rate"), &mut c.show_fps);
++    } else {
++        let mut day = c.day_length as u32;
++        if v.choice(x, next(), w, t("Day length"), t("Short|Normal|Long"), &mut day) {
++            c.day_length = [DayLength::Short, DayLength::Normal, DayLength::Long][day as usize % 3];
++            changed = true;
++        }
++        changed |= v.switch(x, next(), w, t("Weather and seasons"), &mut c.weather);
++        changed |= v.switch(x, next(), w, t("Show tasks"), &mut c.tasks);
++        changed |= v.slider(x, next(), w, t("Volume"), &mut c.volume);
++        changed |= v.slider(x, next(), w, t("Mouse speed"), &mut c.mouse_speed);
++        if s.in_world && !s.vitals.survival {
++            let mut on = s.player.is_flying();
++            if v.switch(x, next(), w, t("Fly"), &mut on) {
++                out = Some(Action::Fly(on));
++            }
++        }
++    }
++    if changed {
++        out = Some(Action::Settings(c));
++    }
++    if v.button(x + 132, foot, 180, t("Keys and mouse"), false) {
++        out = Some(Action::Go(AppMode::Keys));
++    }
++    if v.button(x, foot, 120, t("Back"), false) {
++        out = Some(Action::Back);
++    }
++    out
++}
+diff --git a/apps/forger/src/mesh/visibility.rs b/apps/forger/src/mesh/visibility.rs
+index 20030b7e4..e602032cb 100644
+--- a/apps/forger/src/mesh/visibility.rs
++++ b/apps/forger/src/mesh/visibility.rs
+@@ -66,6 +66,13 @@ impl Ranges {
+         });
+     }
+ 
++    /// Everything of a kind, as first and number.
++    pub fn all(&self, kind: Kind) -> (u32, u32) {
++        let mut own = self.0.iter().filter(|b| b.kind == kind);
++        let Some(first) = own.next() else { return (0, 0) };
++        (first.first, own.last().unwrap_or(first).end - first.first)
++    }
++
+     /// Return the smallest single range covering all visible batches.
+     /// Grass trails the opaque terrain and water is always drawn separately.
+     pub fn draw(&self, m: &[f32; 16], pass: Kind, grass: bool) -> (u32, u32) {
+diff --git a/apps/forger/src/render.rs b/apps/forger/src/render.rs
+index 73839d25b..73cb45c24 100644
+--- a/apps/forger/src/render.rs
++++ b/apps/forger/src/render.rs
+@@ -113,6 +113,8 @@ mod shore;
+ mod lamps;
+ #[path = "render/air.rs"]
+ mod air;
++#[path = "render/traced.rs"]
++mod traced;
+ #[path = "render/post.rs"]
+ mod post;
+ use crate::surface;
+@@ -137,6 +139,8 @@ struct ChunkBuffer {
+ 
+ pub struct Renderer {
+     raytrace_enabled: bool,
++    traced: traced::Traced,
++    pub smoothing: crate::settings::Smoothing,
+     /// Present while a graphics card draws the high quality picture.
+     post: Option<post::Post>,
+     /// Whether the programs below were built for a graphics driver.
+@@ -452,19 +456,51 @@ impl Renderer {
+         self.raytrace_enabled
+     }
+ 
++    /// Whether there is a pass that smooths edges.
++    pub fn smooths(&self) -> bool {
++        self.post.is_some()
++    }
++
++    /// Whether this card can follow rays of light.
++    pub fn rays_available(&self) -> bool {
++        self.traced.ready && traced::available()
++    }
++
++    pub fn set_rays(&mut self, enabled: bool) {
++        let on = enabled && self.rays_available();
++        if on == self.traced.on {
++            return;
++        }
++        self.traced.on = on;
++        anyos_std::println!("forger: ray tracing {}", if on { "on" } else { "off" });
++        self.traced.colours(&self.painted);
++        for chunk in self.chunk_vbos.values() {
++            if on {
++                self.traced.chunk_from_buffer(chunk.vbo, &chunk.ranges);
++            } else {
++                self.traced.gone(chunk.vbo);
++            }
++        }
++    }
++
+     pub fn init(atlas: &crate::textures::Atlas, reader: Reader) -> Self {
+         // -- Block shader program --
+         let for_driver = gl::get_hw_backend();
+         let mut post = post::Post::new();
+         let mut block_program = 0;
++        let mut traces = false;
+         let layered = post.is_some() && reader.pictures == Pictures::Layers;
+         if post.is_some() {
+-            block_program = if layered {
+-                let [vs, fs] = gpu_shaders::layered();
+-                compile_program(&vs, &fs)
+-            } else {
+-                compile_program(gpu_shaders::VS_TERRAIN, gpu_shaders::FS_TERRAIN)
+-            };
++            let [vs, fs] = if layered { gpu_shaders::layered() } else { [gpu_shaders::VS_TERRAIN, gpu_shaders::FS_TERRAIN].map(String::from) };
++            if traced::available() {
++                if let Some(fs) = traced::shader(&fs) {
++                    block_program = compile_program(&vs, &fs);
++                    traces = gl::get_program_link_status(block_program);
++                }
++            }
++            if !traces {
++                block_program = compile_program(&vs, &fs);
++            }
+             if !gl::get_program_link_status(block_program) {
+                 post = None;
+             }
+@@ -575,6 +611,8 @@ impl Renderer {
+ 
+         Renderer {
+             raytrace_enabled: false,
++            traced: traced::Traced::new(traces),
++            smoothing: crate::settings::Smoothing::Fast,
+             reader: rich.then_some(reader),
+             post,
+             for_driver,
+@@ -664,6 +702,7 @@ impl Renderer {
+     pub fn clear_chunks(&mut self) {
+         let mut ids = alloc::vec::Vec::new();
+         for chunk in self.chunk_vbos.values() {
++            self.traced.gone(chunk.vbo);
+             ids.push(chunk.vbo);
+         }
+         if !ids.is_empty() {
+@@ -682,6 +721,7 @@ impl Renderer {
+         }
+         self.lamps.changed(cx, cz);
+         if let Some(chunk) = self.chunk_vbos.remove(&(cx, cz)) {
++            self.traced.gone(chunk.vbo);
+             gl::delete_buffers(&[chunk.vbo]);
+         }
+     }
+@@ -713,6 +753,7 @@ impl Renderer {
+ 
+         gl::bind_buffer(gl::GL_ARRAY_BUFFER, vbo);
+         gl::buffer_data_f32(gl::GL_ARRAY_BUFFER, &mesh.vertices, gl::GL_STATIC_DRAW);
++        self.traced.chunk(vbo, &mesh.vertices, &mesh.ranges);
+ 
+         self.chunk_vbos.insert(
+             key,
+@@ -746,6 +787,7 @@ impl Renderer {
+             gl::bind_buffer(gl::GL_ARRAY_BUFFER, self.movers_vbo);
+             gl::buffer_data_f32(gl::GL_ARRAY_BUFFER, &self.movers.vertices, gl::GL_STATIC_DRAW);
+         }
++        self.traced.movers(self.movers_vbo, &self.movers.vertices);
+         // Creatures walk slowly enough for the processor to refresh less often.
+         let shadow_age = if !self.for_driver {
+             150
+@@ -819,6 +861,7 @@ impl Renderer {
+         // -- Depth clear + direct sky fill --
+         gl::viewport(0, 0, width as i32, height as i32);
+         if let Some(post) = &mut self.post {
++            post.smoothing = self.smoothing;
+             post.begin(width, height);
+         }
+         gl::clear(gl::GL_DEPTH_BUFFER_BIT);
+@@ -902,7 +945,10 @@ impl Renderer {
+         gl::use_program(self.block_program);
+ 
+         // Build view-projection matrix for block pass
+-        let proj = perspective(70.0, aspect, post::NEAR, post::FAR);
++        let mut proj = perspective(70.0, aspect, post::NEAR, post::FAR);
++        if let Some(post) = &self.post {
++            [proj[8], proj[9]] = post.aside(width, height);
++        }
+         let view = look_matrix(cam_x, cam_y, cam_z, self.yaw, self.pitch);
+         let mvp = mat4_mul(&proj, &view);
+ 
+@@ -976,6 +1022,22 @@ impl Renderer {
+         gl::uniform3f(self.u_block_sun_dir, sun.dir[0], sun.dir[1], sun.dir[2]);
+         gl::uniform_matrix4fv(self.u_light_mvp, false, &light_mvp);
+         let rich = self.post.is_some().then(|| self.set_rich_light(&sun, [cam_x, cam_y, cam_z], now));
++        let view = rich.filter(|_| self.traced.on).map(|(dir, _, light)| traced::View {
++            eye: [cam_x, cam_y, cam_z],
++            right,
++            up,
++            ahead: fwd,
++            tan: tan_half_fov,
++            aspect,
++            sun: dir,
++            sunlight: light[0],
++            sky: light[1],
++            bounce: light[2],
++            tones: self.weather.tones(),
++            ground: [self.weather.snow, self.weather.wet],
++            lamps: self.lamps.near(),
++        });
++        let traced = self.traced.light(self.block_program, view.as_ref(), width, height, now);
+         let shadow_map_size = gl::shadow_get_map_size().max(1) as f32;
+         gl::uniform2f(
+             self.u_shadow_texel_size,
+@@ -1049,13 +1111,13 @@ impl Renderer {
+         // Each fragment reads immutable sky and terrain textures and blends
+         // only its own destination pixel.
+         // From below there is no land to mirror.
+-        let traced = self.raytrace_enabled && !self.under;
+-        let water = &self.water[traced as usize];
++        let mirrors = self.raytrace_enabled && !self.under;
++        let water = &self.water[mirrors as usize];
+         gl::use_program(water.program);
+         water
+             .sky
+             .set(&sun, [cam_x, cam_y, cam_z], day_progress, self.clouds);
+-        if traced {
++        if mirrors {
+             self.surface.bind(water, cam_x, cam_z, self.atlas_tex);
+             gl::uniform1f(water.ray_shadows, if shadows_ready { 1.0 } else { 0.0 });
+         }
+@@ -1131,6 +1193,7 @@ impl Renderer {
+             let mist = air::mist(day_progress, &self.weather);
+             let (dir, _, light) = rich.unwrap_or(([0.0, 1.0, 0.0], [0.0; 2], [[0.0; 3]; 5]));
+             let haze = post::Haze {
++                place: eye,
+                 eye: air::near_origin(eye),
+                 dir,
+                 color: light[3].map(|c| c * 0.95 + 0.004),
+@@ -1143,7 +1206,8 @@ impl Renderer {
+                 pattern: self.clouds,
+                 now,
+             };
+-            post.end(&lens, &sun, &haze, self.sky_vbo);
++            // Traced light knows its corners, and how dark it is.
++            post.end(&lens, &sun, &haze, traced.map(|eyes| (self.white, eyes)), self.sky_vbo);
+         }
+     }
+ 
+@@ -1283,6 +1347,8 @@ impl Renderer {
+         self.shadow_strength = old.shadow_strength;
+         self.shadow_softness_scale = old.shadow_softness_scale;
+         self.set_reflections(old.raytrace_enabled);
++        self.set_rays(old.traced.on);
++        self.smoothing = old.smoothing;
+         self.phases.on = old.phases.on;
+     }
+ 
+diff --git a/apps/forger/src/render/gpu_shaders.rs b/apps/forger/src/render/gpu_shaders.rs
+index 55c5a362c..c21496c4a 100644
+--- a/apps/forger/src/render/gpu_shaders.rs
++++ b/apps/forger/src/render/gpu_shaders.rs
+@@ -40,9 +40,8 @@ void main() {
+ macro_rules! shadow_tap {
+     ($x:literal, $y:literal) => {
+         concat!(
+-            "            tap = vec2(", $x, ", ", $y, ");
+-            tap = vec2(tap.x * turn.x - tap.y * turn.y, tap.x * turn.y + tap.y * turn.x);
+-            lit += depth <= texture2D(uShadowMap, vShadow.xy + tap * uShadowTexelSize).r ? 0.0833333 : 0.0;
++            "            tap = vShadow.xy + turn * ", $x, " + across * ", $y, ";
++            lit += depth <= texture2D(uShadowMap, tap).r ? 0.0833333 : 0.0;
+ "
+         )
+     };
+@@ -126,6 +125,8 @@ void main() {
+     vec3 right = vec3(1.0 - side.x, 0.0, side.x);
+     vec3 down = vec3(0.0, side.y - 1.0, side.y);
+     float rock = 0.0;
++    vec2 beside = uv;
++    float share = 0.0;
+     if (vTexCoord.x < 0.0) {
+         uv = vec2(-vTexCoord.x, vTexCoord.y) * vec2(16.0, 8.0);
+         uv = (floor(uv) + fract(uv) * 0.8 + 0.1) * vec2(0.0625, 0.2);
+@@ -135,28 +136,38 @@ void main() {
+             side = n.y > 0.5 ? vec3(0.0, 1.0, 0.0) : side.x > side.z ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 0.0, 1.0);
+             flat = vec2(mix(vWorld.x, vWorld.z, side.x), mix(-vWorld.y, vWorld.z, side.y));
+             face = floor(vec2(-vTexCoord.x, vTexCoord.y) * vec2(16.0, 8.0));
+-            // Two materials run into each other in patches. Both sides of the
+-            // border have to agree, so the lower number has the noise reversed.
++            // Two materials run into each other in patches with soft rims. Both
++            // sides of the border have to agree, so the lower number has the
++            // noise reversed.
+             float code = (vSurface.y - 0.01) * 1428.5714;
+             float other = floor(code + 0.02);
+-            float edge = (texture2D(uVariation, fract(vWorld.xz * 0.27 + vWorld.y * 0.19)).r - 0.43) * 1.1 + (texture2D(uVariation, fract(vWorld.xz * 1.9)).r - 0.43) * 0.35;
++            float edge = (texture2D(uVariation, fract(vWorld.xz * 0.27 + vWorld.y * 0.19)).r - 0.43) * 1.1 + (texture2D(uVariation, fract(vWorld.xz * 1.9)).r - 0.43) * 0.22;
+             float bent = edge;
+             edge *= other > face.x + face.y * 16.0 ? 1.0 : -1.0;
+-            face = (code - other) * 1.1111 > 0.5 + edge ? vec2(fract(other * 0.0625) * 16.0, floor(other * 0.0625)) : face;
++            share = clamp(((code - other) * 1.1111 - 0.5 - edge * 0.75) * 2.4 + 0.5, 0.0, 1.0);
++            vec2 next = vec2(fract(other * 0.0625) * 16.0, floor(other * 0.0625));
+             // Soil and snow slip off where it is too steep, below lies rock.
+             float bare = 0.57 - n.y + (texture2D(uVariation, fract(vWorld.xz * 0.11 + vWorld.y * 0.07)).r - 0.43) * 0.4;
+-            face = bare > 0.0 ? (face.x > 6.5 && face.x < 7.5 && face.y < 0.5 ? vec2(15.0, 1.0) : vec2(1.0, 0.0)) : face;
++            bare = clamp(bare * 4.5 + 0.5, 0.0, 1.0);
++            if (bare > 0.0) {
++                face = share > 0.5 ? next : face;
++                next = face.x > 6.5 && face.x < 7.5 && face.y < 0.5 ? vec2(15.0, 1.0) : vec2(1.0, 0.0);
++                share = bare;
++            }
+             // Large stones, small ones show their pattern. Bent, no stone is
+             // like the next.
+             rock = face.x < 1.5 && face.x > 0.5 && face.y < 0.5 ? 1.0 : 0.0;
+-            flat = mix(flat, flat * 0.29 + bent, rock);
+-            uv = (face + fract(flat) * 0.8 + 0.1) * vec2(0.0625, 0.2);
++            vec2 large = flat * 0.29 + bent;
++            uv = (face + fract(mix(flat, large, rock)) * 0.8 + 0.1) * vec2(0.0625, 0.2);
++            float stone = next.x < 1.5 && next.x > 0.5 && next.y < 0.5 ? 1.0 : 0.0;
++            beside = (next + fract(mix(flat, large, stone)) * 0.8 + 0.1) * vec2(0.0625, 0.2);
++            rock = mix(rock, stone, share);
+             right = vec3(1.0 - side.x, 0.0, side.x);
+             down = vec3(0.0, side.y - 1.0, side.y);
+         }
+     }
+-    vec4 tex = texture2D(uTexture, uv);
+-    vec4 material = texture2D(uNormalMap, uv);
++    vec4 tex = mix(texture2D(uTexture, uv), texture2D(uTexture, beside), share);
++    vec4 material = texture2D(uNormalMap, share > 0.5 ? beside : uv);
+     vec3 relief = material.rgb * 2.0 - 1.0;
+     float near = clamp(1.3 - vSurface.z * 0.03, 0.0, 1.0);
+     vec3 bumped = normalize(right * relief.x * 1.5 * near + down * relief.y * 1.5 * near + n);
+@@ -194,7 +205,8 @@ void main() {
+         float depth = vShadow.z - uShadowTexelSize.x * 1.1 / max(abs(facing), 0.24);
+         // Turn the pattern per point. Noise hides better than steps.
+         float angle = fract(sin(dot(floor(vWorld.xz * 48.0) + floor(vWorld.y * 48.0), vec2(12.9898, 78.233))) * 43758.5) * 6.2831853;
+-        vec2 turn = vec2(cos(angle), sin(angle));
++        vec2 turn = vec2(cos(angle), sin(angle)) * uShadowTexelSize;
++        vec2 across = vec2(-turn.y, turn.x);
+         vec2 tap;
+         lit = 0.0;
+ ",
+@@ -205,7 +217,7 @@ void main() {
+     shadow_tap!("-0.98", "-0.86"), shadow_tap!("-0.14", "-1.42"),
+     shadow_tap!("1.02", "-1.08"), shadow_tap!("1.52", "0.30"),
+     "        // Coloured glass between here and the sun.
+-        vec4 pane = texture2D(uTint, vShadow.xy + tap * uShadowTexelSize * 0.5);
++        vec4 pane = texture2D(uTint, mix(vShadow.xy, tap, 0.5));
+         sun *= vShadow.z > pane.a + 0.0015 ? pane.rgb : vec3(1.0);
+         vec2 rim = abs(vShadow.xy - 0.5) * 2.0;
+         lit = mix(lit, 1.0, clamp((max(rim.x, rim.y) - 0.85) * 6.7, 0.0, 1.0));
+@@ -271,8 +283,11 @@ pub fn layered() -> [alloc::string::String; 2] {
+         .replace("vec2(mix(vWorld.x, vWorld.z, side.x), mix(-vWorld.y, vWorld.z, side.y))", "vec2(mix(vLocal.x, vLocal.z, side.x), mix(-vLocal.y, vLocal.z, side.y))")
+         .replace(&alloc::format!("uv = (face + fract(flat) * 0.8 + 0.1){CELL}"), "uv = flat;")
+         .replace(&alloc::format!("uv = (floor(uv) + fract(uv) * 0.8 + 0.1){CELL}"), "face = floor(uv);\n        uv = fract(uv);")
+-        .replace("vec4 tex = texture2D(uTexture, uv);", "vec3 layer = vec3(uv, face.x + face.y * 16.0);\n    vec4 tex = texture2DArray(uTexture, layer);")
+-        .replace("vec4 material = texture2D(uNormalMap, uv);", "vec4 material = vec4(texture2DArray(uNormalMap, layer).rg, 0.0, tex.a);");
++        .replace(&alloc::format!("uv = (face + fract(mix(flat, large, rock)) * 0.8 + 0.1){CELL}"), "uv = mix(flat, large, rock);")
++        .replace(&alloc::format!("beside = (next + fract(mix(flat, large, stone)) * 0.8 + 0.1){CELL}"), "beside = mix(flat, large, stone);\n            layers.y = next.x + next.y * 16.0;")
++        .replace("    vec2 beside = uv;\n", "    vec2 beside = uv;\n    vec2 layers = vec2(0.0);\n")
++        .replace("vec4 tex = mix(texture2D(uTexture, uv), texture2D(uTexture, beside), share);", "layers.x = face.x + face.y * 16.0;\n    vec4 tex = mix(texture2DArray(uTexture, vec3(uv, layers.x)), texture2DArray(uTexture, vec3(beside, layers.y)), share);")
++        .replace("vec4 material = texture2D(uNormalMap, share > 0.5 ? beside : uv);", "vec4 material = vec4(texture2DArray(uNormalMap, share > 0.5 ? vec3(beside, layers.y) : vec3(uv, layers.x)).rg, 0.0, tex.a);");
+     [vs, fs]
+ }
+ 
+@@ -335,7 +350,8 @@ macro_rules! occlusion_tap {
+     ($x:literal, $y:literal) => {
+         concat!(
+             "    tap = vec2(", $x, ", ", $y, ");
+-    tap = vUv + vec2(tap.x * turn.x - tap.y * turn.y, tap.x * turn.y + tap.y * turn.x) * reach;
++    tap = at + vec2(tap.x * turn.x - tap.y * turn.y, tap.x * turn.y + tap.y * turn.x) * reach;
++    tap = (floor(tap / uPoint) + 0.5) * uPoint;
+     other = uLens.z / (uLens.w - texture2D(uDepth, tap).r);
+     delta = vec3((tap - 0.5) * uLens.xy, 1.0) * other - here;
+     far = dot(delta, delta);
+@@ -359,21 +375,25 @@ pub const FS_OCCLUSION: &str = concat!(
+ uniform sampler2D uDepth;
+ uniform vec4 uLens;
+ uniform vec2 uTexel;
++uniform vec2 uPoint;
+ void main() {
+-    float raw = texture2D(uDepth, vUv).r;
++    // This has half the size, so its points lie on the borders between those
++    // of the depth. Without choosing one, lines stand on slanted walls.
++    vec2 at = (floor(vUv / uPoint + 0.25) + 0.5) * uPoint;
++    float raw = texture2D(uDepth, at).r;
+     float z = uLens.z / (uLens.w - raw);
+-    vec3 here = vec3((vUv - 0.5) * uLens.xy, 1.0) * z;
+-    vec2 dx = vec2(uTexel.x, 0.0);
+-    vec2 dy = vec2(0.0, uTexel.y);
++    vec3 here = vec3((at - 0.5) * uLens.xy, 1.0) * z;
++    vec2 dx = vec2(uPoint.x * 2.0, 0.0);
++    vec2 dy = vec2(0.0, uPoint.y * 2.0);
+     // Take the neighbour on the same surface on both axes.
+-    float za = uLens.z / (uLens.w - texture2D(uDepth, vUv - dx).r);
+-    float zb = uLens.z / (uLens.w - texture2D(uDepth, vUv + dx).r);
+-    float zc = uLens.z / (uLens.w - texture2D(uDepth, vUv - dy).r);
+-    float zd = uLens.z / (uLens.w - texture2D(uDepth, vUv + dy).r);
+-    vec3 a = here - vec3((vUv - dx - 0.5) * uLens.xy, 1.0) * za;
+-    vec3 b = vec3((vUv + dx - 0.5) * uLens.xy, 1.0) * zb - here;
+-    vec3 c = here - vec3((vUv - dy - 0.5) * uLens.xy, 1.0) * zc;
+-    vec3 d = vec3((vUv + dy - 0.5) * uLens.xy, 1.0) * zd - here;
++    float za = uLens.z / (uLens.w - texture2D(uDepth, at - dx).r);
++    float zb = uLens.z / (uLens.w - texture2D(uDepth, at + dx).r);
++    float zc = uLens.z / (uLens.w - texture2D(uDepth, at - dy).r);
++    float zd = uLens.z / (uLens.w - texture2D(uDepth, at + dy).r);
++    vec3 a = here - vec3((at - dx - 0.5) * uLens.xy, 1.0) * za;
++    vec3 b = vec3((at + dx - 0.5) * uLens.xy, 1.0) * zb - here;
++    vec3 c = here - vec3((at - dy - 0.5) * uLens.xy, 1.0) * zc;
++    vec3 d = vec3((at + dy - 0.5) * uLens.xy, 1.0) * zd - here;
+     vec3 along = abs(a.z) < abs(b.z) ? a : b;
+     vec3 below = abs(c.z) < abs(d.z) ? c : d;
+     vec3 normal = normalize(cross(below, along));
+@@ -643,6 +663,63 @@ void main() {
+ "
+ );
+ 
++/// Mix the picture with the ones before, each taken a part of a point aside.
++/// What was hidden or moves on its own is cut to the colours around it.
++pub const FS_GATHER: &str = "varying vec2 vUv;
++uniform sampler2D uScene;
++uniform sampler2D uBefore;
++uniform sampler2D uDepth;
++uniform vec2 uTexel;
++uniform vec4 uLens;
++uniform vec3 uRight;
++uniform vec3 uUp;
++uniform vec3 uForward;
++uniform vec3 uWay;
++uniform vec3 uOldRight;
++uniform vec3 uOldUp;
++uniform vec3 uOldForward;
++uniform float uFresh;
++void main() {
++    vec2 dx = vec2(uTexel.x, 0.0);
++    vec2 dy = vec2(0.0, uTexel.y);
++    vec4 middle = texture2D(uScene, vUv);
++    vec4 a = texture2D(uScene, vUv - dx);
++    vec4 b = texture2D(uScene, vUv + dx);
++    vec4 c = texture2D(uScene, vUv - dy);
++    vec4 d = texture2D(uScene, vUv + dy);
++    vec4 low = min(middle, min(min(a, b), min(c, d)));
++    vec4 high = max(middle, max(max(a, b), max(c, d)));
++    // Edges move with what is in front.
++    float raw = min(texture2D(uDepth, vUv).r, min(texture2D(uDepth, vUv - dx - dy).r, texture2D(uDepth, vUv + dx + dy).r));
++    raw = min(raw, min(texture2D(uDepth, vUv + dx - dy).r, texture2D(uDepth, vUv - dx + dy).r));
++    float z = uLens.z / (uLens.w - raw);
++    vec3 place = (uForward + uRight * ((vUv.x - 0.5) * uLens.x) - uUp * ((vUv.y - 0.5) * uLens.y)) * z + uWay;
++    float deep = max(dot(place, uOldForward), 0.01);
++    vec2 was = vec2(0.5 + dot(place, uOldRight) / (deep * uLens.x), 0.5 - dot(place, uOldUp) / (deep * uLens.y));
++    vec4 old = clamp(texture2D(uBefore, was), low, high);
++    vec2 rim = abs(was - 0.5);
++    float part = max(rim.x, rim.y) > 0.5 ? 1.0 : 0.1;
++    gl_FragColor = mix(old, middle, max(part, uFresh));
++}
++";
++
++/// The finished picture, sharpened as much as mixing has softened it.
++pub const FS_SHARP: &str = "varying vec2 vUv;
++uniform sampler2D uScene;
++uniform vec2 uTexel;
++uniform float uSharp;
++void main() {
++    vec3 middle = texture2D(uScene, vUv).rgb;
++    vec3 a = texture2D(uScene, vUv - vec2(uTexel.x, 0.0)).rgb;
++    vec3 b = texture2D(uScene, vUv + vec2(uTexel.x, 0.0)).rgb;
++    vec3 c = texture2D(uScene, vUv - vec2(0.0, uTexel.y)).rgb;
++    vec3 d = texture2D(uScene, vUv + vec2(0.0, uTexel.y)).rgb;
++    vec3 color = middle + (middle - (a + b + c + d) * 0.25) * uSharp;
++    color = clamp(color, min(middle, min(min(a, b), min(c, d))), max(middle, max(max(a, b), max(c, d))));
++    gl_FragColor = vec4(color, 1.0);
++}
++";
++
+ /// Smooth jagged edges along their direction. Alpha carries the brightness.
+ pub const FS_SMOOTH: &str = "varying vec2 vUv;
+ uniform sampler2D uScene;
+diff --git a/apps/forger/src/render/lamps.rs b/apps/forger/src/render/lamps.rs
+index 3e6583a56..d7dced27b 100644
+--- a/apps/forger/src/render/lamps.rs
++++ b/apps/forger/src/render/lamps.rs
+@@ -105,6 +105,11 @@ impl Lamps {
+     }
+ 
+ 
++    /// The lights of this picture, the strength at the end.
++    pub fn near(&self) -> [[f32; 4]; COUNT] {
++        self.near.get()
++    }
++
+     /// The same lights for another program in use, as many as it has names.
+     pub fn set_for(&self, program: u32, count: usize) {
+         let at = NAMES.map(|name| gl::get_uniform_location(program, name));
+diff --git a/apps/forger/src/render/post.rs b/apps/forger/src/render/post.rs
+index a98e8b469..b994d3458 100644
+--- a/apps/forger/src/render/post.rs
++++ b/apps/forger/src/render/post.rs
+@@ -3,6 +3,8 @@
+ 
+ use super::gpu_shaders::*;
+ use super::{compile_program, SunState};
++use crate::settings::Smoothing;
++use core::cell::Cell;
+ use libgl_client as gl;
+ 
+ /// Distances of the projection, shared with the passes that read depth.
+@@ -106,10 +108,12 @@ struct Targets {
+     /// Two of a quarter and two of a sixteenth of the size, for blurring.
+     bloom: [Target; 4],
+     picture: Target,
++    /// The mixed picture and the one before it, with smoothing by pictures.
++    mixed: Option<[Target; 2]>,
+ }
+ 
+ impl Targets {
+-    fn new(w: u32, h: u32) -> Self {
++    fn new(w: u32, h: u32, mixes: bool) -> Self {
+         let part = |n: u32, hdr| Target::new((w / n).max(1), (h / n).max(1), hdr, false);
+         Self {
+             scene: Target::new(w, h, true, true),
+@@ -119,12 +123,13 @@ impl Targets {
+             air: part(2, true),
+             bloom: [part(4, true), part(4, true), part(16, true), part(16, true)],
+             picture: part(1, false),
++            mixed: mixes.then(|| [part(1, true), part(1, true)]),
+         }
+     }
+ 
+-    fn all(&self) -> [&Target; 10] {
++    fn all(&self) -> impl Iterator<Item = &Target> {
+         let [a, b, c, d] = &self.bloom;
+-        [&self.scene, &self.behind, &self.occlusion, &self.rays, &self.air, a, b, c, d, &self.picture]
++        [&self.scene, &self.behind, &self.occlusion, &self.rays, &self.air, a, b, c, d, &self.picture].into_iter().chain(self.mixed.iter().flatten())
+     }
+ }
+ 
+@@ -137,11 +142,18 @@ pub struct Post {
+     beams: Pass,
+     picture: Pass,
+     smooth: Pass,
++    gather: Pass,
++    sharp: Pass,
+     copy: Pass,
++    pub smoothing: Smoothing,
++    /// Number of the picture, and where the last one was taken from.
++    number: u32,
++    last: Cell<Option<([f32; 3], Lens)>>,
+     targets: Option<Targets>,
+ }
+ 
+ /// The camera as the passes need it.
++#[derive(Clone, Copy)]
+ pub struct Lens {
+     pub tan: f32,
+     pub aspect: f32,
+@@ -152,6 +164,8 @@ pub struct Lens {
+ 
+ /// What is in the air of this picture.
+ pub struct Haze {
++    /// Where the camera is.
++    pub place: [f32; 3],
+     pub eye: [f32; 3],
+     /// Towards the sun or the moon.
+     pub dir: [f32; 3],
+@@ -194,10 +208,15 @@ impl Post {
+             beams: Pass::new(FS_BEAMS),
+             picture: Pass::new(FS_PICTURE),
+             smooth: Pass::new(FS_SMOOTH),
++            gather: Pass::new(FS_GATHER),
++            sharp: Pass::new(FS_SHARP),
++            smoothing: Smoothing::Fast,
++            number: 0,
++            last: Cell::new(None),
+             copy: Pass::new(FS_COPY),
+             targets: None,
+         };
+-        let linked = [&post.occlusion, &post.bright, &post.blur, &post.rays, &post.mist, &post.beams, &post.picture, &post.smooth, &post.copy]
++        let linked = [&post.occlusion, &post.bright, &post.blur, &post.rays, &post.mist, &post.beams, &post.picture, &post.smooth, &post.gather, &post.sharp, &post.copy]
+             .iter()
+             .all(|p| gl::get_program_link_status(p.program));
+         anyos_std::println!("forger: high quality picture on the graphics card, ready={}", linked);
+@@ -206,18 +225,39 @@ impl Post {
+ 
+     /// Draw the scene into the texture from now on.
+     pub fn begin(&mut self, width: u32, height: u32) {
+-        let fits = self.targets.as_ref().is_some_and(|t| (t.scene.width, t.scene.height) == (width, height));
++        let mixes = self.smoothing == Smoothing::Pictures;
++        self.number = self.number.wrapping_add(1);
++        let fits = self.targets.as_ref().is_some_and(|t| (t.scene.width, t.scene.height, t.mixed.is_some()) == (width, height, mixes));
+         if !fits {
+             if let Some(old) = self.targets.take() {
+-                old.all().iter().for_each(|t| t.release());
++                old.all().for_each(Target::release);
+             }
+-            self.targets = Some(Targets::new(width, height));
++            self.targets = Some(Targets::new(width, height, mixes));
++            self.last.set(None);
+         }
+         let scene = &self.targets.as_ref().unwrap().scene;
+         gl::bind_framebuffer(gl::GL_FRAMEBUFFER, scene.framebuffer);
+         gl::viewport(0, 0, width as i32, height as i32);
+     }
+ 
++    /// How far aside this picture is taken, for the projection. Halton's
++    /// numbers fill a point evenly.
++    pub fn aside(&self, width: u32, height: u32) -> [f32; 2] {
++        if self.smoothing != Smoothing::Pictures {
++            return [0.0; 2];
++        }
++        let halton = |base: u32| {
++            let (mut n, mut part, mut sum) = (self.number % 16 + 1, 1.0, 0.0);
++            while n > 0 {
++                part /= base as f32;
++                sum += part * (n % base) as f32;
++                n /= base;
++            }
++            sum - 0.5
++        };
++        [halton(2) * 2.0 / width as f32, halton(3) * 2.0 / height as f32]
++    }
++
+     /// Copy what is drawn so far and go on with the scene.
+     pub fn behind(&self, quad: u32) -> u32 {
+         let Some(t) = &self.targets else { return 0 };
+@@ -231,8 +271,9 @@ impl Post {
+         t.behind.color
+     }
+ 
+-    /// Finish the picture and leave it in the window.
+-    pub(super) fn end(&self, lens: &Lens, sun: &SunState, haze: &Haze, quad: u32) {
++    /// Finish the picture and leave it in the window. `traced` has what
++    /// takes the place of the dark corners, and how wide the eyes are open.
++    pub(super) fn end(&self, lens: &Lens, sun: &SunState, haze: &Haze, traced: Option<(u32, f32)>, quad: u32) {
+         let Some(t) = &self.targets else { return };
+         gl::disable(gl::GL_DEPTH_TEST);
+         gl::disable(gl::GL_BLEND);
+@@ -245,6 +286,7 @@ impl Post {
+             let k = 1.0 / (FAR - NEAR);
+             gl::uniform4f(p.at("uLens"), sx, sy, FAR * NEAR * k, FAR * k);
+             texel(p, &t.occlusion);
++            gl::uniform2f(p.at("uPoint"), 1.0 / t.scene.width as f32, 1.0 / t.scene.height as f32);
+         });
+         self.bright.draw(&t.bloom[0], &[("uScene", t.scene.color)], |p| texel(p, &t.scene));
+         for pair in [0, 2] {
+@@ -288,7 +330,7 @@ impl Post {
+             ("uAir", if hazy { t.air.color } else { t.rays.color }),
+             ("uDepth", t.scene.depth),
+             ("uScene", t.scene.color),
+-            ("uOcclusion", t.occlusion.color),
++            ("uOcclusion", traced.map_or(t.occlusion.color, |t| t.0)),
+             ("uBloom", t.bloom[0].color),
+             ("uWide", t.bloom[2].color),
+             ("uRays", t.rays.color),
+@@ -305,9 +347,35 @@ impl Post {
+             gl::uniform2f(p.at("uSenses"), if haze.mask { 1.0 } else { 0.0 }, haze.faint);
+             gl::uniform1f(p.at("uHazy"), if hazy { 1.0 } else { 0.0 });
+             // Eyes adapt to the night, though not completely.
+-            gl::uniform1f(p.at("uExposure"), 1.7 - 0.95 * sun.brightness);
++            gl::uniform1f(p.at("uExposure"), (1.7 - 0.95 * sun.brightness) * traced.map_or(1.0, |t| t.1));
+         });
+         let window = Target { width: t.scene.width, height: t.scene.height, ..Target::default() };
+-        self.smooth.draw(&window, &[("uScene", t.picture.color)], |p| texel(p, &t.picture));
++        if let Some(mixed) = &t.mixed {
++            let turn = (self.number & 1) as usize;
++            let (now, before) = (&mixed[turn], &mixed[1 - turn]);
++            let old = self.last.replace(Some((haze.place, *lens)));
++            self.gather.draw(now, &[("uScene", t.picture.color), ("uBefore", before.color), ("uDepth", t.scene.depth)], |p| {
++                let (place, was) = old.unwrap_or((haze.place, *lens));
++                let k = 1.0 / (FAR - NEAR);
++                texel(p, &t.picture);
++                gl::uniform4f(p.at("uLens"), sx, sy, FAR * NEAR * k, FAR * k);
++                let way = [0, 1, 2].map(|i| haze.place[i] - place[i]);
++                for (name, v) in [("uRight", lens.right), ("uUp", lens.up), ("uForward", lens.forward), ("uWay", way), ("uOldRight", was.right), ("uOldUp", was.up), ("uOldForward", was.forward)] {
++                    gl::uniform3f(p.at(name), v[0], v[1], v[2]);
++                }
++                gl::uniform1f(p.at("uFresh"), if old.is_some() { 0.0 } else { 1.0 });
++            });
++            self.sharp.draw(&window, &[("uScene", now.color)], |p| {
++                texel(p, now);
++                gl::uniform1f(p.at("uSharp"), 0.25);
++            });
++        } else if self.smoothing == Smoothing::Off {
++            self.sharp.draw(&window, &[("uScene", t.picture.color)], |p| {
++                texel(p, &t.picture);
++                gl::uniform1f(p.at("uSharp"), 0.0);
++            });
++        } else {
++            self.smooth.draw(&window, &[("uScene", t.picture.color)], |p| texel(p, &t.picture));
++        }
+     }
+ }
+diff --git a/apps/forger/src/render/traced.rs b/apps/forger/src/render/traced.rs
+new file mode 100644
+index 000000000..6675445c5
+--- /dev/null
++++ b/apps/forger/src/render/traced.rs
+@@ -0,0 +1,184 @@
++//! Light that follows rays: soft shadows of the sun, shadows of the flames and
++//! light that comes back from walls. It takes the place of the shadow map and
++//! of the estimated light of the sky in the shader of the land.
++//!
++//! So far only the versions for other systems can do it. What is here for
++//! anyOS says that it cannot, another way may take that place later.
++
++use alloc::vec::Vec;
++use core::cell::Cell;
++
++use super::lamps::COUNT;
++use crate::mesh::{Kind, Ranges, FLOATS_PER_VERTEX};
++use libgl_client as gl;
++
++/// Everything about a picture. Directions have the length one.
++pub struct View {
++    pub eye: [f32; 3],
++    pub right: [f32; 3],
++    pub up: [f32; 3],
++    pub ahead: [f32; 3],
++    pub tan: f32,
++    pub aspect: f32,
++    /// Towards the sun or the moon.
++    pub sun: [f32; 3],
++    pub sunlight: [f32; 3],
++    pub sky: [f32; 3],
++    pub bounce: [f32; 3],
++    /// Tones of grass and leaves, snow and wetness.
++    pub tones: [[f32; 4]; 2],
++    pub ground: [f32; 2],
++    pub lamps: [[f32; 4]; COUNT],
++}
++
++#[cfg(feature = "native")]
++mod card {
++    use libgl_client as gl;
++
++    pub use gl::{rays_available as available, rays_colours as colours, rays_mesh as mesh, rays_mesh_from_buffer as mesh_from_buffer, rays_mesh_gone as gone};
++
++    pub fn picture(v: &super::View, width: u32, height: u32) -> Option<([u32; 2], f32)> {
++        let [meadow, foliage] = v.tones;
++        let super::View { eye, right, up, ahead, tan, aspect, sun, sunlight, sky, bounce, ground, lamps, .. } = *v;
++        gl::rays_picture(&gl::RayView { eye, right, up, ahead, tan, aspect, sun, sunlight, sky, bounce, meadow, foliage, ground, lamps }, width, height)
++    }
++}
++
++#[cfg(not(feature = "native"))]
++mod card {
++    pub fn available() -> bool {
++        false
++    }
++    pub fn colours(_: &[[u8; 4]]) {}
++    pub fn mesh(_: u32, _: &[f32], _: bool) {}
++    pub fn mesh_from_buffer(_: u32, _: u32, _: u32, _: u32, _: bool) {}
++    pub fn gone(_: u32) {}
++    pub fn picture(_: &super::View, _: u32, _: u32) -> Option<([u32; 2], f32)> {
++        None
++    }
++}
++
++pub use card::available;
++
++#[path = "traced_shader.rs"]
++mod changes;
++pub use changes::shader;
++
++/// In the dark the picture gets that much brighter.
++const WIDEST: f32 = 3.2;
++
++/// Units of the two textures, beyond those of the land.
++const UNITS: [u32; 2] = [8, 9];
++
++/// Mean colour of each tile of the painted table.
++fn means(pixels: &[u8]) -> Vec<[u8; 4]> {
++    use crate::textures::{ATLAS_COLS, ATLAS_H, ATLAS_W, TEX_SIZE};
++    let rows = ATLAS_H / TEX_SIZE;
++    (0..ATLAS_COLS * rows).map(|tile| {
++        let (left, top) = (tile % ATLAS_COLS * TEX_SIZE, tile / ATLAS_COLS * TEX_SIZE);
++        let (mut sum, mut many) = ([0u32; 3], 0);
++        for y in (top..top + TEX_SIZE).step_by(2) {
++            for x in (left..left + TEX_SIZE).step_by(2) {
++                let p = &pixels[(y * ATLAS_W + x) * 4..][..4];
++                if p[3] > 127 {
++                    many += 1;
++                    // Light adds up in squares of the painted colours.
++                    (0..3).for_each(|k| sum[k] += p[k] as u32 * p[k] as u32);
++                }
++            }
++        }
++        let mean = sum.map(|s| gl::sqrt(s as f32 / many.max(1) as f32) as u8);
++        [mean[0], mean[1], mean[2], 255]
++    }).collect()
++}
++
++/// The meshes of a chunk: number, kind and whether light goes through.
++fn parts(id: u32) -> [(u32, Kind, bool); 2] {
++    [(id, Kind::Terrain, false), (id | 1 << 31, Kind::Glass, true)]
++}
++
++#[derive(Default)]
++pub struct Traced {
++    /// The player wants it and the card can.
++    pub on: bool,
++    /// The shader of the land knows it.
++    pub ready: bool,
++    colours: bool,
++    /// How wide the eyes are open, 1 out in the open.
++    eyes: Cell<f32>,
++    /// Time of the last picture.
++    then: Cell<u32>,
++}
++
++impl Traced {
++    pub fn new(ready: bool) -> Self {
++        Self { ready, eyes: Cell::new(1.0), ..Self::default() }
++    }
++
++    pub fn colours(&mut self, painted: &[u8]) {
++        if !core::mem::replace(&mut self.colours, true) {
++            card::colours(&means(painted));
++        }
++    }
++
++    /// Everything that moves, new for each picture.
++    pub fn movers(&self, id: u32, vertices: &[f32]) {
++        if self.on {
++            card::mesh(id, vertices, false);
++        }
++    }
++
++    /// A chunk with its walls and its panes.
++    pub fn chunk(&self, id: u32, vertices: &[f32], ranges: &Ranges) {
++        if self.on {
++            for (id, kind, glass) in parts(id) {
++                let (first, count) = ranges.all(kind);
++                card::mesh(id, &vertices[first as usize * FLOATS_PER_VERTEX..][..count as usize * FLOATS_PER_VERTEX], glass);
++            }
++        }
++    }
++
++    pub fn chunk_from_buffer(&self, buffer: u32, ranges: &Ranges) {
++        for (id, kind, glass) in parts(buffer) {
++            let (first, count) = ranges.all(kind);
++            card::mesh_from_buffer(buffer, id, first, count, glass);
++        }
++    }
++
++    pub fn gone(&self, id: u32) {
++        parts(id).into_iter().for_each(|(id, ..)| card::gone(id));
++    }
++
++    /// Follow the rays and give what they brought to the shader in use.
++    /// If the picture has traced light, the answer is how wide the eyes are
++    /// open: they get used to dark rooms, but not to the night outside.
++    pub fn light(&self, program: u32, view: Option<&View>, width: u32, height: u32, now: u32) -> Option<f32> {
++        if !self.ready {
++            return None;
++        }
++        gl::active_texture(gl::GL_TEXTURE0);
++        let found = view.filter(|_| self.on).and_then(|v| card::picture(v, width, height));
++        let at = |name| gl::get_uniform_location(program, name);
++        for ((unit, name), texture) in UNITS.into_iter().zip(["uTraced", "uTracedLamps"]).zip(found.map_or([0; 2], |f| f.0)) {
++            gl::active_texture(gl::GL_TEXTURE0 + unit);
++            gl::bind_texture(gl::GL_TEXTURE_2D, texture);
++            gl::uniform1i(at(name), unit as i32);
++        }
++        gl::active_texture(gl::GL_TEXTURE0);
++        gl::uniform3f(at("uTracing"), 1.0 / width as f32, 1.0 / height as f32, if found.is_some() { 1.0 } else { 0.0 });
++        let (view, bright) = (view?, found?.1);
++        let grey = |c: [f32; 3]| c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1;
++        let outside = grey(view.sky) + grey(view.sunlight) * 0.15;
++        // Flames beside the player.
++        let flames: f32 = view.lamps.iter().map(|l| {
++            let way = [0, 1, 2].map(|k| l[k] - view.eye[k]);
++            l[3] * 0.8 / (0.6 + (way[0] * way[0] + way[1] * way[1] + way[2] * way[2]) * 0.32)
++        }).sum();
++        let bright = bright + flames;
++        let goal = gl::sqrt(outside * 0.75 / bright.max(0.001)).clamp(1.0, WIDEST);
++        let passed = now.wrapping_sub(self.then.replace(now)) as f32 * 0.001;
++        let eyes = self.eyes.get() + (goal - self.eyes.get()) * (passed * 2.4).min(1.0);
++        self.eyes.set(eyes);
++        Some(eyes)
++    }
++}
+diff --git a/apps/forger/src/render/traced_shader.rs b/apps/forger/src/render/traced_shader.rs
+new file mode 100644
+index 000000000..4e74d7c69
+--- /dev/null
++++ b/apps/forger/src/render/traced_shader.rs
+@@ -0,0 +1,34 @@
++//! The shader of the land with light from `traced.rs`. Only cards that can
++//! follow rays get it, for all others it stays as it is.
++
++use alloc::string::String;
++
++/// What changes in the shader of the land, each exactly once.
++const CHANGES: [(&str, &str); 4] = [
++    ("uniform vec3 uFloodFrom;\n", "uniform vec3 uFloodFrom;\nuniform sampler2D uTraced;\nuniform sampler2D uTracedLamps;\nuniform vec3 uTracing;\n"),
++    (
++        "    vec3 beam;\n    float far;\n    float warm = 0.0;\n",
++        "    vec4 traced = texture2D(uTraced, gl_FragCoord.xy * uTracing.xy);
++    vec4 reach = texture2D(uTracedLamps, gl_FragCoord.xy * uTracing.xy);
++    lit = mix(lit, traced.a, uTracing.z);
++    sun = mix(sun, uSunLight * reach.gba, uTracing.z);
++    vec3 beam;\n    float far;\n    float warm = 0.0;\n",
++    ),
++    ("    vec3 spot = vWorld + n * 0.5;\n", "    float free = warm * reach.r;\n    vec3 spot = vWorld + n * 0.5;\n"),
++    (
++        "    vec3 light = sky + sun * lit",
++        "    warm = mix(warm, free, uTracing.z);
++    // The bumps of the surface still turn towards the sky or away from it.
++    vec3 bent = mix(uBounce, uSkyLight, bumped.y * 0.5 + 0.5) / max(mix(uBounce, uSkyLight, n.y * 0.5 + 0.5), vec3(0.001));
++    sky = mix(sky, traced.rgb * bent + sky * 0.08, uTracing.z);
++    vec3 light = sky + sun * lit",
++    ),
++];
++
++/// The shader of the land with traced light, `None` if it has changed so
++/// that this does not fit any more.
++pub fn shader(land: &str) -> Option<String> {
++    CHANGES.iter().try_fold(String::from(land), |text, (from, to)| {
++        (text.matches(from).count() == 1).then(|| text.replace(from, to))
++    })
++}
+diff --git a/apps/forger/src/settings.rs b/apps/forger/src/settings.rs
+index 8ff459edc..7be7ea3fd 100644
+--- a/apps/forger/src/settings.rs
++++ b/apps/forger/src/settings.rs
+@@ -16,12 +16,30 @@ pub enum ShadowQuality {
+     Crisp,
+ }
+ 
++/// How edges get smooth.
++#[derive(Clone, Copy, PartialEq, Eq)]
++pub enum Smoothing {
++    Off,
++    /// Along the edges of the finished picture.
++    Fast,
++    /// From several pictures in a row.
++    Pictures,
++}
++
++impl Smoothing {
++    pub const ALL: [Self; 3] = [Self::Off, Self::Fast, Self::Pictures];
++    const KEYS: [&'static str; 3] = ["off", "fast", "pictures"];
++}
++
+ #[derive(Clone)]
+ pub struct GameSettings {
+     pub graphics_quality: GraphicsQuality,
+     pub shadows_enabled: bool,
+     pub shadow_quality: ShadowQuality,
+     pub reflections: bool,
++    /// Light that follows rays, where the card can.
++    pub rays: bool,
++    pub smoothing: Smoothing,
+     pub day_length: DayLength,
+     /// Speed of the view, 50 is the middle.
+     pub mouse_speed: u32,
+@@ -51,6 +69,8 @@ const FORGER_SETTINGS_DEFAULTS: &[libconf_schema::DefaultEntry<'static>] = &[
+     default_string("config/shadows", "auto"),
+     default_string("config/shadow_quality", "balanced"),
+     default_string("config/reflections", "auto"),
++    default_bool("config/rays", false),
++    default_string("config/smoothing", "fast"),
+     default_string("config/day_length", "normal"),
+     default_int("config/mouse_speed", 50),
+     default_int("config/volume", 70),
+@@ -64,7 +84,7 @@ const FORGER_SETTINGS_MIGRATIONS: &[libconf_schema::MigrationStep<'static>] = &[
+ const FORGER_SETTINGS_MANIFEST: libconf_schema::RegistryManifest<'static> = manifest(
+     "apps/forger",
+     RegistryScope::User,
+-    6,
++    7,
+     &["config"],
+     FORGER_SETTINGS_DEFAULTS,
+     FORGER_SETTINGS_MIGRATIONS,
+@@ -97,6 +117,11 @@ impl GameSettings {
+                 _ => ShadowQuality::Balanced,
+             },
+             reflections: choice("config/reflections"),
++            smoothing: {
++                let key = text("config/smoothing");
++                Smoothing::KEYS.iter().position(|k| *k == key.as_str()).map_or(Smoothing::Fast, |i| Smoothing::ALL[i])
++            },
++            rays: schema().read_bool("config/rays").unwrap_or(false),
+             day_length: match text("config/day_length").as_str() {
+                 "short" => DayLength::Short,
+                 "long" => DayLength::Long,
+@@ -128,6 +153,12 @@ impl GameSettings {
+         if self.reflections != old.reflections {
+             let _ = schema().write_string("config/reflections", switch(self.reflections));
+         }
++        if self.smoothing != old.smoothing {
++            let _ = schema().write_string("config/smoothing", Smoothing::KEYS[self.smoothing as usize]);
++        }
++        if self.rays != old.rays {
++            let _ = schema().write_bool("config/rays", self.rays);
++        }
+         if self.day_length != old.day_length {
+             let key = ["short", "normal", "long"][self.day_length as usize];
+             let _ = schema().write_string("config/day_length", key);
+diff --git a/apps/forger/src/state.rs b/apps/forger/src/state.rs
+index b187d18a9..b563b8839 100644
+--- a/apps/forger/src/state.rs
++++ b/apps/forger/src/state.rs
+@@ -96,6 +96,7 @@ pub struct GameState {
+     pub lab: Option<[i32; 3]>,
+     /// The own vehicle is seen from outside.
+     pub outside: bool,
++    pub chase: crate::chase::Chase,
+     pub fps_display: u32,
+     pub upscale_buffer: Vec<u32>,
+     pub clock: crate::survival::Clock,
+@@ -134,6 +135,8 @@ pub fn apply_settings(s: &mut GameState) {
+     s.fb_w = (s.canvas_w / s.render_divisor).max(1);
+     s.fb_h = (s.canvas_h / s.render_divisor).max(1);
+     s.renderer.set_reflections(s.settings.reflections);
++    s.renderer.set_rays(s.settings.rays);
++    s.renderer.smoothing = s.settings.smoothing;
+     s.player.look_speed = s.settings.look_speed();
+     if s.session.guest().is_none() {
+         crate::render::set_day_length(s.settings.day_seconds());
+diff --git a/sysroot/System/translations/de.json b/sysroot/System/translations/de.json
+index 937a0f0a8..63839404d 100644
+--- a/sysroot/System/translations/de.json
++++ b/sysroot/System/translations/de.json
+@@ -3592,6 +3592,9 @@
+   "Fast|Normal|High": "Schnell|Normal|Hoch",
+   "Shadow quality": "Schattenqualität",
+   "Soft|Normal|Sharp": "Weich|Normal|Scharf",
++  "Antialiasing": "Kantenglättung",
++  "Off|Fast|Smooth": "Aus|Schnell|Fein",
++  "Ray tracing": "Raytracing",
+   "No worlds yet.": "Noch keine Welten vorhanden.",
+   "Enter a name and press Enter.": "Gib einen Namen ein und drücke Enter.",
+   "World created.": "Welt erstellt.",

@@ -10,3 +10,8 @@ pub fn get(key: &str, buf: &mut [u8]) -> u32 {
     buf[..value.len()].copy_from_slice(value.as_bytes());
     value.len() as u32
 }
+
+/// For this program only.
+pub fn set(key: &str, value: &str) {
+    std::env::set_var(if key == "LANG" { "FORGER_LANG" } else { key }, value);
+}

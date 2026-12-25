@@ -24,6 +24,7 @@ pub mod quantity;
 pub mod audio;
 pub mod env;
 pub mod fs;
+pub mod ipc;
 pub mod net;
 pub mod process;
 pub mod sys;

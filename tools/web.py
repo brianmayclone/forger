@@ -20,6 +20,7 @@ import gzip
 import hashlib
 import http.server
 import json
+import os
 import pathlib
 import shutil
 import subprocess
@@ -38,15 +39,16 @@ OUT = ROOT / "dist" / "web"
 LARGE = ROOT / "dist" / "web-files"
 # Without them browsers give no memory to threads.
 HEADERS = {"Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp"}
-# The game starts without these and shows them once they are there.
 # Bytes before the pictures in a file of materials.
 HEAD = 16
+# The game starts without these and shows them once they are there.
 LATER = {"textures/colors.tex", "textures/slopes.tex"}
 
 
 def pack(job):
     path, source, out = job
     content = source.read_bytes()
+    private(content)
     about = {"path": path, "size": len(content), "parts": [store(content[a:b], out) | {"from": a, "size": b - a} | more for a, b, more in cut(path, len(content))]}
     return about | ({"later": True} if path.removeprefix("data/") in LATER else {})
 
@@ -76,9 +78,26 @@ def store(content, out):
     return {"name": name, "packed": kept.stat().st_size}
 
 
+def compiler():
+    """The program shall not name folders of the computer it is built on."""
+    cargo = os.environ.get("CARGO_HOME", pathlib.Path.home() / ".cargo")
+    sysroot = subprocess.run(["rustc", "--print", "sysroot"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+    # The last one that fits counts.
+    names = [(pathlib.Path.home(), "home"), (ROOT, "forger"), (cargo, "cargo"), (sysroot, "rust")]
+    # Cargo adds these to the ones in .cargo/config.toml.
+    flags = [f"--remap-path-prefix={folder}=/{name}" for folder, name in names]
+    return {**os.environ, f"CARGO_TARGET_{TARGET.upper().replace('-', '_')}_RUSTFLAGS": " ".join(flags)}
+
+
+def private(content):
+    """Fails if something to publish names the folder of who built it."""
+    if os.fsencode(pathlib.Path.home()) in content:
+        raise SystemExit("a file names the home folder of this computer, nothing is packed")
+
+
 def build(address, program):
     if program:
-        subprocess.run(["cargo", "build", "--release", "--locked", "--target", TARGET, "-p", "forger"], cwd=ROOT, check=True)
+        subprocess.run(["cargo", "build", "--release", "--locked", "--target", TARGET, "-p", "forger"], cwd=ROOT, check=True, env=compiler())
     for old in (OUT, LARGE):
         shutil.rmtree(old, ignore_errors=True)
     shutil.copytree(ROOT / "web", OUT)
@@ -96,6 +115,9 @@ def build(address, program):
     page = ["./", "files.json"] + sorted(f.name for f in OUT.iterdir() if f.is_file() and f.name not in ("index.html", "service.js"))
     (OUT / "files.json").write_text(json.dumps({"version": VERSION, "base": address or "./", "page": page, "files": files}))
     papers(OUT)
+    for file in OUT.iterdir():
+        if file.is_file():
+            private(file.read_bytes())
     def packed(which):
         return sum(p["packed"] for f in files for p in f["parts"] if which(f, p)) / 1e6
     print(f"dist/web: {packed(lambda f, p: "later" not in f):.1f} MB until the start, {packed(lambda f, p: True):.1f} MB in all, {packed(lambda f, p: "fine" not in p):.1f} MB on phones")

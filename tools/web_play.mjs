@@ -84,6 +84,8 @@ const deeds = {
     if (!at) throw new Error(`no button ${name}`);
     await deeds.tap(...at);
   },
+  // As if a phone needs its graphics for something else, in Chrome only.
+  lose: () => browser.lose(),
   // As if a phone is turned or unfolded, in Chrome only.
   size: (w, h) => browser.resize(Number(w), Number(h)),
   turn: (x, y) => move(mouse[0] + Number(x), mouse[1] + Number(y)),

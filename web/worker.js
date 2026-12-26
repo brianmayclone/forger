@@ -2,7 +2,7 @@
 // are its threads.
 
 import { Files, wasi, Exit } from "./wasi.js";
-import { TAP, SCROLL, AWAY, PRESS, RELEASE } from "./events.js";
+import { NAMED, TAP, SCROLL, AWAY, PRESS, RELEASE, KEY_DOWN, KEY_UP } from "./events.js";
 import { graphics } from "./gl.js";
 import { Pace } from "./pace.js";
 import { Screen } from "./screen.js";
@@ -132,7 +132,27 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
   let first = true, situation = -1;
   const { forger_event: event, forger_tap: tap, forger_scroll: scroll, forger_situation: asked } = program.exports;
   if (touch) program.exports.forger_touch(1);
+  // Phones take the graphics away when they are short of memory or show
+  // something else. The game only pauses then, which saves the world.
+  const lost = () => {
+    if (!running) return;
+    try {
+      for (let i = 0; i < 4 && asked() & 1; i++) {
+        event(KEY_DOWN, NAMED.Escape, 0, 0);
+        event(KEY_UP, NAMED.Escape, 0, 0);
+        program.exports.forger_picture();
+      }
+    } catch (why) {
+      console.log(`forger: ${why?.stack ?? why}`);
+    }
+    running = false;
+    save();
+    postMessage({ lost: true });
+  };
+  canvas.addEventListener("webglcontextlost", lost);
   const step = () => {
+    if (!running) return;
+    if (gl.isContextLost()) return lost();
     const from = performance.now(), before = clock.gl;
     try {
       if (!program.exports.forger_picture()) return end(new Exit(0));
@@ -146,10 +166,10 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     if (situation !== (situation = asked())) postMessage({ situation });
     return true;
   };
-  const pace = touch && new Pace(level, (level) => {
+  const pace = touch ? new Pace(level, (level) => {
     program.exports.forger_detail(level);
     postMessage({ level });
-  });
+  }) : null;
   const picture = (now) => {
     const wanted = pace ? pace.due(now, situation, program.exports.forger_pace()) : true;
     return (!wanted || step()) && requestAnimationFrame(picture);

@@ -39,6 +39,7 @@ export class Screen {
 
   show(pixels, w, h) {
     const { gl } = this;
+    if (gl.isContextLost()) return;
     const get = (key) => gl.getParameter(key);
     const [program, array, unit, read, draw, view, mask] = [gl.CURRENT_PROGRAM, gl.VERTEX_ARRAY_BINDING, gl.ACTIVE_TEXTURE, gl.READ_FRAMEBUFFER_BINDING, gl.DRAW_FRAMEBUFFER_BINDING, gl.VIEWPORT, gl.COLOR_WRITEMASK].map(get);
     const on = [gl.DEPTH_TEST, gl.BLEND, gl.CULL_FACE, gl.SCISSOR_TEST].filter((c) => gl.isEnabled(c));

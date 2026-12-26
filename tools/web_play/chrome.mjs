@@ -27,6 +27,8 @@ export async function open({ program, profile, width, height, scale, fingers, fl
   };
   return {
     resize,
+    // Takes the graphics away from all pages, as phones do.
+    lose: async () => (await connect(address)).ask("Browser.crashGpuProcess").catch(() => {}),
     go: (url) => ask("Page.navigate", { url }),
     run: async (expression) => (await ask("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true })).result.value,
     picture: async () => (await ask("Page.captureScreenshot", { format: "png" })).data,

@@ -11,15 +11,17 @@ the game itself.
 
 New:
 
-- The campaign can be played from its beginning to one of four ends.
-- Chapter 7, high water: dams of sandbags or stone, a night of flood, and two
-  villages that grow into towns.
-- Chapter 8, a sun in a ring: build and light a tokamak by the lake and decide
-  who gets its light. After the end the game goes on.
-- A new block, the sandbag. Power lines may be longer.
+- Fixed: a new world could begin at night, and you could be attacked while
+  reading the first letter. It begins in the morning now, and nothing attacks
+  while the letter is open.
+- 16 side tasks in the campaign, among them a forest fire and a buried mine.
+- A journal with your tasks, pages and decisions: press J.
+- Buckets: fill them at the water and put out fires.
+- Water splashes in drops, and steam rises from a fire that was put out.
 
-Chapters 5 to 8 are new and nobody has played all of them by hand yet. Tell us
-if something is wrong. In a game together only the one who opened the world
+Not everything was played by hand yet, above all chapters 5 to 8 and the end of
+the two tasks named above. The new texts are in English and German only. Tell
+us if something is wrong. In a game together only the one who opened the world
 sees the story.
 
 Since 0.5.0-build.9 the game gets new versions by itself: they load in the

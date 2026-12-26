@@ -1,6 +1,7 @@
 // The few words of the page itself. The game brings its own translations.
 const WORDS = {
   en: {
+    lost: "The browser has stopped the graphics. This happens when memory is short or another app is open. Your world is saved.",
     save: "Save worlds as a file", load: "Load worlds", none: "There are no worlds.", damaged: "This file has no worlds of Forger, or it is damaged.",
     trial: "Test version",
     loading: "Loading the game", starting: "Starting", closed: "Forger is closed. Your worlds are saved in this browser.",
@@ -13,6 +14,7 @@ const WORDS = {
     touch: { menu: "Menu", bag: "Supplies", more: "More", jump: "Jump", sneak: "Walk quietly", strike: "Strike and dig", use: "Put down and use", map: "Map", diary: "Diary", helper: "Helper", toss: "Throw away", talk: "Talk", fly: "Fly", view: "Look from outside", whistle: "Whistle", uncouple: "Uncouple", close: "Close", write: "Keyboard" },
   },
   de: {
+    lost: "Der Browser hat die Grafik angehalten. Das passiert, wenn der Speicher knapp ist oder eine andere App offen ist. Deine Welt ist gespeichert.",
     save: "Welten als Datei sichern", load: "Welten laden", none: "Es gibt keine Welten.", damaged: "In dieser Datei sind keine Welten von Forger, oder sie ist beschädigt.",
     trial: "Testversion",
     loading: "Das Spiel wird geladen", starting: "Es geht los", closed: "Forger ist beendet. Deine Welten sind in diesem Browser gespeichert.",
@@ -25,6 +27,7 @@ const WORDS = {
     touch: { menu: "Menü", bag: "Vorräte", more: "Mehr", jump: "Springen", sneak: "Schleichen", strike: "Schlagen und graben", use: "Absetzen und benutzen", map: "Karte", diary: "Tagebuch", helper: "Helfer", toss: "Wegwerfen", talk: "Sprechen", fly: "Fliegen", view: "Von außen sehen", whistle: "Pfeifen", uncouple: "Abkuppeln", close: "Schließen", write: "Tastatur" },
   },
   fr: {
+    lost: "Le navigateur a arrêté les graphismes. Cela arrive quand la mémoire manque ou qu’une autre application est ouverte. Ton monde est enregistré.",
     save: "Enregistrer les mondes", load: "Charger des mondes", none: "Il n’y a pas de mondes.", damaged: "Ce fichier ne contient pas de mondes de Forger ou il est endommagé.",
     trial: "Version de test",
     loading: "Chargement du jeu", starting: "C’est parti", closed: "Forger est fermé. Tes mondes sont enregistrés dans ce navigateur.",
@@ -37,6 +40,7 @@ const WORDS = {
     touch: { menu: "Menu", bag: "Provisions", more: "Plus", jump: "Sauter", sneak: "Marcher doucement", strike: "Frapper et creuser", use: "Poser et utiliser", map: "Carte", diary: "Journal", helper: "Aide", toss: "Jeter", talk: "Parler", fly: "Voler", view: "Vue extérieure", whistle: "Sifflet", uncouple: "Dételer", close: "Fermer", write: "Clavier" },
   },
   it: {
+    lost: "Il browser ha fermato la grafica. Succede quando la memoria è poca o un’altra app è aperta. Il tuo mondo è salvato.",
     save: "Salva i mondi in un file", load: "Carica mondi", none: "Non ci sono mondi.", damaged: "Questo file non contiene mondi di Forger o è danneggiato.",
     trial: "Versione di prova",
     loading: "Caricamento del gioco", starting: "Si parte", closed: "Forger è chiuso. I tuoi mondi sono salvati in questo browser.",

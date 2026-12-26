@@ -246,6 +246,11 @@ async function start() {
     shot({ shot, pixels, width, height }) {
       (globalThis.forgerShots ??= []).push({ name: shot, image: image(pixels, width, height) });
     },
+    lost() {
+      // The next start is careful.
+      localStorage.setItem(LEVEL, 0);
+      over(words.lost, words.again);
+    },
     closed: () => over(words.closed, words.again),
     failed: ({ failed }) => over(words.failed, words.reload, failed),
   };

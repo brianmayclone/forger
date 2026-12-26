@@ -11,25 +11,16 @@ the game itself.
 
 New:
 
-- More side tasks in the campaign: wolves with a trail and a den, an old engine
-  to dig out and race with, a branch line, a helper with plans of its own, mail
-  trains with a timetable and a feast.
-- Houses of glass: plants grow in there in winter as well.
-- What people think of you matters: friends bring gifts, and a good name makes
-  trading cheaper.
-- Real darkness below ground. Take lamps with you.
-- Round shores with clear, shallow water. Far lakes vanish in the haze like the
-  land around them.
-- Q throws things away.
-- Fixed: holes in the ground beside level floors, seams in the fur of animals,
-  snow on tables below a roof.
+- Forger runs in the browser, on phones and tablets with buttons for fingers:
+  [play it](https://get-anyos.com/forger/play/). This is a test version without
+  ray tracing and without games together. `forger-play.zip` holds its files.
+- Ice on lakes and the sea in winter. Thin ice breaks below people and ships.
+- The land around you is built in about half the time, so there is less
+  stuttering when you come to a new place.
 
-Not everything was played by hand yet, above all chapters 5 to 8 and the new
+Not everything was played by hand yet, above all chapters 5 to 8 and the newer
 side tasks. The new texts are in English and German only. Tell us if something
 is wrong. In a game together only the one who opened the world sees the story.
-
-The last number of the version now rises with every build, so this is 0.5.13
-after 0.5.0-build.12.
 
 Since 0.5.0-build.9 the game gets new versions by itself: they load in the
 background and run from the next start on. This was tried on Linux and Windows

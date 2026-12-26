@@ -62,8 +62,10 @@ jobs:
       - run: python3 tools/build.py $TARGETS
       - run: for target in $TARGETS; do python3 tools/package.py $target; done
       # For browsers: the start page for the website and the large files, which
-      # GitHub Pages offers.
-      - run: python3 tools/web.py --files https://brianmayclone.github.io/forger/ --pack
+      # GitHub Pages offers. As long as that is off, all are in one package.
+      - run: python3 tools/web.py --pack $FILES
+        env:
+          FILES: ${{ github.event.repository.has_pages && '--files https://brianmayclone.github.io/forger/' || '' }}
       - run: cp anyos/COMMIT dist/ANYOS-COMMIT.txt
       - uses: actions/upload-artifact@v7
         with:
@@ -129,7 +131,7 @@ jobs:
           tag=$FORGER_TAG
           cd files
           commit=$(cat ANYOS-COMMIT.txt); rm ANYOS-COMMIT.txt
-          test "$(ls | wc -l)" = 10
+          test "$(ls *.exe *.deb *.dmg *-update.tar.gz forger-linux-x64.tar.gz forger-play.zip | wc -l)" = 9
           sha256sum * > SHA256SUMS.txt
           # Without a signature nobody would get this version by itself.
           printf '%s\n' "$UPDATE_KEY" | python3 ../tools/sign_update.py "$tag"

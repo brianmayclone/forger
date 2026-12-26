@@ -142,7 +142,7 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     save();
     if (first) postMessage({ runs: true });
     first = false;
-    if (touch && situation !== (situation = asked())) postMessage({ situation });
+    if (situation !== (situation = asked())) postMessage({ situation });
     return true;
   };
   const picture = () => step() && requestAnimationFrame(picture);

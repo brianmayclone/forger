@@ -5,6 +5,7 @@ import { Loader } from "./load.js";
 import { Store } from "./store.js";
 import { COUNT, NUMBERS, WIDTH, HEIGHT, REAL_WIDTH, REAL_HEIGHT } from "./threads.js";
 import { mobile } from "./touch.js";
+import { add, worlds } from "./worlds.js";
 import { language, words } from "./words.js";
 
 // The same as in .cargo/config.toml, in pages of 64 KiB.
@@ -114,7 +115,7 @@ async function start() {
 
   const about = await (await fetch("files.json", { cache: "no-cache" })).json();
   $("version").textContent = `${words.trial} ${about.version}`;
-  const loader = new Loader(about.files, new URL(about.base, location.href));
+  const loader = new Loader(about.files, new URL(about.base, location.href), fingers);
   await loader.begin();
   // Only what the start needs. The rest comes while the game already runs.
   const first = loader.files.filter((f) => !f.later), later = loader.files.filter((f) => f.later);
@@ -160,9 +161,40 @@ async function start() {
   const over = (text, button, details) => {
     input.capture(false);
     [game, ...threads].forEach((w) => w.terminate());
-    $("touch").hidden = true;
+    $("touch").hidden = $("keep").hidden = true;
     if (document.fullscreenElement) document.exitFullscreen();
     say(text, button, details);
+  };
+  const note = (text) => {
+    $("hint").textContent = text;
+    $("hint").hidden = false;
+    setTimeout(() => {
+      $("hint").textContent = words.click;
+      input.tell();
+    }, 5000);
+  };
+  $("save").textContent = words.save;
+  $("load").textContent = words.load;
+  $("save").onclick = async () => {
+    const file = await worlds(saved.store).catch((why) => console.log(`forger: ${why}`));
+    if (!file) return note(words.none);
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: `forger-${new Date().toISOString().slice(0, 10)}.zip` });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+  };
+  $("load").onclick = () => $("file").click();
+  $("file").onchange = async () => {
+    const [file] = $("file").files;
+    $("file").value = "";
+    if (!file) return;
+    try {
+      // The game reads its list anew from the beginning.
+      if (await add(saved.store, file)) return location.reload();
+      note(words.none);
+    } catch (why) {
+      console.log(`forger: ${why?.stack ?? why}`);
+      note(words.damaged);
+    }
   };
   // Worlds that the browser shall not throw away when it needs room.
   let precious = false, kept = false;
@@ -197,6 +229,8 @@ async function start() {
       });
     },
     situation({ situation }) {
+      $("keep").hidden = !(situation & 4096);
+      if (!fingers) return;
       needs = situation & 2048 ? NEEDS.bag : (situation & 9) === 1 ? NEEDS.world : NEEDS.page;
       fit(control, needs);
       input.touch.situation(situation);

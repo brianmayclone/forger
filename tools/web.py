@@ -39,12 +39,31 @@ LARGE = ROOT / "dist" / "web-files"
 # Without them browsers give no memory to threads.
 HEADERS = {"Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-Policy": "require-corp"}
 # The game starts without these and shows them once they are there.
+# Bytes before the pictures in a file of materials.
+HEAD = 16
 LATER = {"textures/colors.tex", "textures/slopes.tex"}
 
 
 def pack(job):
     path, source, out = job
     content = source.read_bytes()
+    about = {"path": path, "size": len(content), "parts": [store(content[a:b], out) | {"from": a, "size": b - a} | more for a, b, more in cut(path, len(content))]}
+    return about | ({"later": True} if path.removeprefix("data/") in LATER else {})
+
+
+def cut(path, size):
+    """Phones leave out the finest level of the materials, three quarters."""
+    if path.removeprefix("data/") not in LATER:
+        return [(0, size, {})]
+    # Ten levels from 512 points to one, in blocks of 4 by 4 with 16 bytes.
+    layers, rest = divmod(size - HEAD, sum(max(1, (512 >> i) // 4) ** 2 * 16 for i in range(10)))
+    if rest:
+        raise SystemExit(f"{path} is not as expected, see textures/store.rs")
+    fine = HEAD + layers * 128 * 128 * 16
+    return [(0, HEAD, {}), (HEAD, fine, {"fine": True}), (fine, size, {})]
+
+
+def store(content, out):
     # The same content has the same name, so browsers may keep it.
     name = f"files/{hashlib.sha256(content).hexdigest()[:20]}.gz"
     kept = ROOT / "target" / "web" / name
@@ -54,8 +73,7 @@ def pack(job):
         new.write_bytes(gzip.compress(content, 9, mtime=0))
         new.rename(kept)
     shutil.copyfile(kept, out / name)
-    about = {"path": path, "name": name, "size": len(content), "packed": kept.stat().st_size}
-    return about | ({"later": True} if path.removeprefix("data/") in LATER else {})
+    return {"name": name, "packed": kept.stat().st_size}
 
 
 def build(address, program):
@@ -78,8 +96,9 @@ def build(address, program):
     page = ["./", "files.json"] + sorted(f.name for f in OUT.iterdir() if f.is_file() and f.name not in ("index.html", "service.js"))
     (OUT / "files.json").write_text(json.dumps({"version": VERSION, "base": address or "./", "page": page, "files": files}))
     papers(OUT)
-    first = sum(f["packed"] for f in files if "later" not in f)
-    print(f"dist/web: {first / 1e6:.1f} MB until the start, {sum(f['packed'] for f in files) / 1e6:.1f} MB in all")
+    def packed(which):
+        return sum(p["packed"] for f in files for p in f["parts"] if which(f, p)) / 1e6
+    print(f"dist/web: {packed(lambda f, p: "later" not in f):.1f} MB until the start, {packed(lambda f, p: True):.1f} MB in all, {packed(lambda f, p: "fine" not in p):.1f} MB on phones")
 
 
 def anonymous(member):

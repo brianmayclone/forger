@@ -6,6 +6,9 @@ html, body { height: 100%; overflow: hidden; background: #14110f; color: #e9e2d8
 #hint { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px; background: #000a; pointer-events: none; }
 #card { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: #14110f; }
 #card h1 { font-size: 34px; letter-spacing: .02em; }
+#keep { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }
+#keep button { font: 600 14px Inter, system-ui, sans-serif; color: #fff; background: #242b32e0; border: 1px solid #fff3; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+#keep button:hover { background: #323b44; }
 #version { margin-top: -14px; font-size: 14px; color: #b9afa2; }
 #bar { width: min(280px, 70vw); height: 6px; border-radius: 3px; background: #0008; overflow: hidden; }
 #bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(#ffc45a, #f0802a); transition: width .15s; }

@@ -15,7 +15,8 @@ export async function open({ program, profile, width, height, scale, fingers, fl
   on("Target.attachedToTarget", (p) => ask("Log.enable", {}, p.sessionId).catch(() => {}));
   await Promise.all(["Runtime.enable", "Log.enable", "Page.enable"].map((m) => ask(m)));
   await ask("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
-  await ask("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: fingers });
+  const resize = (width, height) => ask("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: fingers });
+  await resize(width, height);
   if (fingers) await ask("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
   const down = new Map();
   const mouse = (type) => (x, y, button) => ask("Input.dispatchMouseEvent", { type, x, y, ...(button && { button, clickCount: 1 }) });
@@ -25,6 +26,7 @@ export async function open({ program, profile, width, height, scale, fingers, fl
     return ask("Input.dispatchKeyEvent", { type, key: k, code, windowsVirtualKeyCode: CODES[name] ?? k.toUpperCase().charCodeAt(0), text: type === "keyDown" && k.length === 1 ? k : undefined });
   };
   return {
+    resize,
     go: (url) => ask("Page.navigate", { url }),
     run: async (expression) => (await ask("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true, userGesture: true })).result.value,
     picture: async () => (await ask("Page.captureScreenshot", { format: "png" })).data,

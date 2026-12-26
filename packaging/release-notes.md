@@ -11,17 +11,23 @@ the game itself.
 
 New:
 
-- **Updates come by themselves** from now on, on every system. Please install
-  this version by hand once more. You can turn it off under Settings, Game.
-  Tried on Linux so far, not yet on Windows and macOS.
-- The campaign goes on: chapters 2 to 4 with rams, water pipes, fountains,
-  houses and more. A new wagon helps to lay track.
-- Storms come as a front you can see from afar, with rough sea. Ships at
-  anchor ride the waves. Rain and waves put out torches.
-- Water gets darker with its depth without steps, and slopes and pipes have
-  no jagged shadows any more.
-- Villages run faster: people and animals far away or behind you cost less.
-- A page about the game on the start page.
+- The campaign goes on to chapter 6: the line to the north with two stations,
+  the plant in the fog, and the decision about nuclear power. Chapters 7 and 8
+  are still to come.
+- Tap W twice and hold it to run.
+- A right click opens the workbench, the name of the chosen thing shows above
+  the bar, and the crosshair can be seen on bright ground, too.
+- In bed you fall asleep gently and wake up in the morning.
+- You no longer get stuck at edges on slopes that nobody can see.
+- Water has no regular pattern any more and gets calm far away.
+
+Chapters 5 and 6 are new and have only been tried in parts. Tell us if
+something is wrong.
+
+Since 0.5.0-build.9 the game gets new versions by itself: they load in the
+background and run from the next start on. On Windows and macOS this has not
+been tried yet. If you have an older version, please install this one by hand
+once.
 
 To play together, everybody needs this version. Saved worlds stay usable.
 

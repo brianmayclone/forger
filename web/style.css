@@ -18,7 +18,8 @@ html, body { height: 100%; overflow: hidden; background: #14110f; color: #e9e2d8
 
 /* Playing with fingers, see touch.js. */
 .touch, .touch body { overscroll-behavior: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; position: fixed; inset: 0; width: 100%; }
-#touch { --edge: 12px; position: absolute; inset: 0; pointer-events: none; }
+/* --point is the size of a point of the game, so buttons keep clear of what it draws. */
+#touch { --edge: 12px; --point: 1px; position: absolute; inset: 0; pointer-events: none; }
 #touch > div { position: absolute; display: flex; gap: 12px; }
 #touch button { pointer-events: auto; touch-action: none; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 1px solid #fff3; border-radius: 14px; background: #14181c80; color: #fff; font: 600 20px Inter, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
 #touch button.down, #touch button.on { background: #f0a03ccc; color: #14110f; }
@@ -30,19 +31,19 @@ html, body { height: 100%; overflow: hidden; background: #14110f; color: #e9e2d8
 /* The supplies have their tabs there. */
 #touch.packs .top { left: auto; right: calc(var(--edge) + env(safe-area-inset-right)); }
 /* Next to what the engine shows. */
-#touch.drives .top, #touch.drives .extra { left: calc(256px + env(safe-area-inset-left)); }
+#touch.drives .top, #touch.drives .extra { left: max(256px, 256 * var(--point)); }
 #touch .extra:not(.open) { display: none; }
-#touch .hand { right: calc(var(--edge) + env(safe-area-inset-right)); bottom: calc(158px + env(safe-area-inset-bottom)); display: grid !important; grid-template-columns: repeat(3, auto); direction: rtl; align-items: end; }
+#touch .hand { right: calc(var(--edge) + env(safe-area-inset-right)); bottom: max(158px, 152 * var(--point)); display: grid !important; grid-template-columns: repeat(3, auto); direction: rtl; align-items: end; }
 #touch .hand button { width: 58px; height: 58px; border-radius: 50%; }
 #touch .hand .jump { order: -4; }
 #touch .hand .sneak { order: -3; }
 #touch .hand .strike { order: -1; }
 #touch .hand .use { order: -2; }
-#touch .stick { left: calc(84px + env(safe-area-inset-left)); top: calc(100% - 148px - env(safe-area-inset-bottom)); width: 116px; height: 116px; margin: -58px; border: 2px solid #fff4; border-radius: 50%; background: #14181c4d; place-content: center; align-items: center; opacity: .7; }
+#touch .stick { left: calc(84px + env(safe-area-inset-left)); top: calc(100% - max(148px + env(safe-area-inset-bottom), 150 * var(--point))); width: 116px; height: 116px; margin: -58px; border: 2px solid #fff4; border-radius: 50%; background: #14181c4d; place-content: center; align-items: center; opacity: .7; }
 #touch .stick.near { opacity: 1; }
 #touch .stick.fast { border-color: #f0a03c; }
 #touch .stick i { width: 50px; height: 50px; border-radius: 50%; background: #fffc; }
 @media (max-width: 500px) { #touch.drives .top { left: 12px; top: 200px; } #touch.drives .extra { left: 12px; top: 258px; } }
-@media (max-height: 500px) { #touch .hand { grid-template-columns: repeat(4, auto); bottom: calc(142px + env(safe-area-inset-bottom)); } }
+@media (max-height: 500px) { #touch .hand { grid-template-columns: repeat(4, auto); bottom: max(142px, 142 * var(--point)); } }
 /* Below 16 points iPhones zoom in. */
 #touch textarea { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; resize: none; }

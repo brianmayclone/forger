@@ -7,6 +7,10 @@ import { graphics } from "./gl.js";
 import { Screen } from "./screen.js";
 import { spawner, serve, WIDTH, HEIGHT, REAL_WIDTH, REAL_HEIGHT } from "./threads.js";
 
+// Milliseconds to watch before the picture gets fewer points, and pictures per
+// second that are enough on a phone.
+const PATIENCE = 6000, ENOUGH = 28;
+
 /// The game has set everything up and waits for pictures.
 class Runs extends Error {}
 
@@ -145,7 +149,24 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     if (situation !== (situation = asked())) postMessage({ situation });
     return true;
   };
-  const picture = () => step() && requestAnimationFrame(picture);
+  // Only what comes one after the other in the world counts, not the pause
+  // while a page is out of sight or a world begins.
+  let last = 0, spent = 0, pictures = 0;
+  const pace = (now) => {
+    const gap = now - last;
+    last = now;
+    if ((situation & 9) !== 1 || gap > 1000) return void (spent = pictures = 0);
+    spent += gap;
+    pictures++;
+    if (spent < PATIENCE) return;
+    const speed = (pictures * 1000) / spent;
+    if (speed < ENOUGH) postMessage({ slow: speed });
+    spent = pictures = 0;
+  };
+  const picture = (now) => {
+    if (touch) pace(now);
+    return step() && requestAnimationFrame(picture);
+  };
   requestAnimationFrame(picture);
   onmessage = ({ data }) => {
     for (const [kind, a = 0, b = 0, c = 0] of data) {

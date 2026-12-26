@@ -10,6 +10,18 @@ pub fn why(what: &'static str) -> impl Fn(vk::Result) -> String {
     move |e| format!("{what}: {e}")
 }
 
+#[cfg(windows)]
+use khr::external_memory_win32 as export;
+#[cfg(windows)]
+const EXPORT: vk::ExternalMemoryHandleTypeFlags = vk::ExternalMemoryHandleTypeFlags::OPAQUE_WIN32;
+#[cfg(not(windows))]
+use khr::external_memory_fd as export;
+#[cfg(not(windows))]
+const EXPORT: vk::ExternalMemoryHandleTypeFlags = vk::ExternalMemoryHandleTypeFlags::OPAQUE_FD;
+
+/// What a buffer for OpenGL is used for.
+const SHARED: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(vk::BufferUsageFlags::STORAGE_BUFFER.as_raw() | vk::BufferUsageFlags::TRANSFER_SRC.as_raw());
+
 pub struct Device {
     _entry: ash::Entry,
     instance: ash::Instance,
@@ -20,6 +32,9 @@ pub struct Device {
     pub family: u32,
     pub scratch_step: u64,
     pub name: String,
+    /// Tells whether OpenGL draws with the same card.
+    pub uuid: [u8; 16],
+    export: Option<export::Device>,
 }
 
 const NEEDED: [&CStr; 3] = [khr::acceleration_structure::NAME, khr::ray_query::NAME, khr::deferred_host_operations::NAME];
@@ -78,7 +93,18 @@ impl Device {
 
     unsafe fn start(entry: ash::Entry, instance: ash::Instance, card: vk::PhysicalDevice, family: u32, name: String) -> Outcome<Self> {
         let queues = [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&[1.0])];
-        let names = NEEDED.map(CStr::as_ptr);
+        let has = instance.enumerate_device_extension_properties(card).unwrap_or_default();
+        let mut names = NEEDED.map(CStr::as_ptr).to_vec();
+        let shares = has.iter().any(|h| h.extension_name_as_c_str() == Ok(export::NAME)) && {
+            let asked = vk::PhysicalDeviceExternalBufferInfo::default().usage(SHARED).handle_type(EXPORT);
+            let mut told = vk::ExternalBufferProperties::default();
+            instance.get_physical_device_external_buffer_properties(card, &asked, &mut told);
+            let can = told.external_memory_properties.external_memory_features;
+            can.contains(vk::ExternalMemoryFeatureFlags::EXPORTABLE) && !can.contains(vk::ExternalMemoryFeatureFlags::DEDICATED_ONLY)
+        };
+        if shares {
+            names.push(export::NAME.as_ptr());
+        }
         let mut core = vk::PhysicalDeviceVulkan12Features::default().buffer_device_address(true);
         let mut accel = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default().acceleration_structure(true);
         let mut query = vk::PhysicalDeviceRayQueryFeaturesKHR::default().ray_query(true);
@@ -96,7 +122,8 @@ impl Device {
             }
         };
         let mut limits = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
-        instance.get_physical_device_properties2(card, &mut vk::PhysicalDeviceProperties2::default().push_next(&mut limits));
+        let mut ids = vk::PhysicalDeviceIDProperties::default();
+        instance.get_physical_device_properties2(card, &mut vk::PhysicalDeviceProperties2::default().push_next(&mut limits).push_next(&mut ids));
         Ok(Self {
             accel: khr::acceleration_structure::Device::new(&instance, &vk),
             queue: vk.get_device_queue(family, 0),
@@ -104,6 +131,8 @@ impl Device {
             family,
             scratch_step: limits.min_acceleration_structure_scratch_offset_alignment.max(1) as u64,
             name,
+            uuid: ids.device_uuid,
+            export: shares.then(|| export::Device::new(&instance, &vk)),
             vk,
             instance,
             _entry: entry,
@@ -118,26 +147,39 @@ impl Device {
     pub fn buffer(&self, size: u64, usage: vk::BufferUsageFlags, place: Place) -> Outcome<Buffer> {
         use vk::MemoryPropertyFlags as M;
         let size = size.max(16);
-        let usage = usage | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS;
+        let shares = matches!(place, Place::Shared);
+        let usage = if shares { SHARED } else { usage | vk::BufferUsageFlags::SHADER_DEVICE_ADDRESS };
         let shared = M::HOST_VISIBLE | M::HOST_COHERENT;
         let wishes: &[M] = match place {
-            Place::Card => &[M::DEVICE_LOCAL, M::empty()],
+            Place::Card | Place::Shared => &[M::DEVICE_LOCAL, M::empty()],
             Place::Upload => &[shared],
             Place::Read => &[M::from_raw(shared.as_raw() | M::HOST_CACHED.as_raw()), shared],
         };
+        let mut outside = vk::ExternalMemoryBufferCreateInfo::default().handle_types(EXPORT);
+        let mut info = vk::BufferCreateInfo::default().size(size).usage(usage);
+        if shares {
+            info = info.push_next(&mut outside);
+        }
         // SAFETY: as above.
         unsafe {
-            let handle = self.vk.create_buffer(&vk::BufferCreateInfo::default().size(size).usage(usage), None).map_err(why("buffer"))?;
-            let mut made = Buffer { handle, memory: vk::DeviceMemory::null(), address: 0, size, bytes: std::ptr::null_mut() };
+            let handle = self.vk.create_buffer(&info, None).map_err(why("buffer"))?;
+            let mut made = Buffer { handle, memory: vk::DeviceMemory::null(), address: 0, size, room: 0, bytes: std::ptr::null_mut() };
             let needs = self.vk.get_buffer_memory_requirements(handle);
+            // OpenGL of Mesa wants a little more memory than its buffer has.
+            made.room = if shares { (needs.size + 1).next_multiple_of(1 << 16) } else { needs.size };
             let filled = (|| {
                 let kind = self.kind(needs.memory_type_bits, wishes).ok_or("no fitting memory")?;
                 let mut flags = vk::MemoryAllocateFlagsInfo::default().flags(vk::MemoryAllocateFlags::DEVICE_ADDRESS);
-                let wanted = vk::MemoryAllocateInfo::default().allocation_size(needs.size).memory_type_index(kind).push_next(&mut flags);
+                let wanted = vk::MemoryAllocateInfo::default().allocation_size(made.room).memory_type_index(kind);
+                let mut leaves = vk::ExportMemoryAllocateInfo::default().handle_types(EXPORT);
+                let wanted = if shares { wanted.push_next(&mut leaves) } else { wanted.push_next(&mut flags) };
                 made.memory = self.vk.allocate_memory(&wanted, None).map_err(why("memory"))?;
                 self.vk.bind_buffer_memory(handle, made.memory, 0).map_err(why("memory"))?;
-                if !matches!(place, Place::Card) {
+                if matches!(place, Place::Upload | Place::Read) {
                     made.bytes = self.vk.map_memory(made.memory, 0, vk::WHOLE_SIZE, vk::MemoryMapFlags::empty()).map_err(why("memory"))?.cast();
+                }
+                if shares {
+                    return Ok(());
                 }
                 made.address = self.vk.get_buffer_device_address(&vk::BufferDeviceAddressInfo::default().buffer(handle));
                 Ok::<_, String>(())
@@ -149,6 +191,23 @@ impl Device {
                     Err(e)
                 }
             }
+        }
+    }
+
+    pub fn shares(&self) -> bool {
+        self.export.is_some()
+    }
+
+    /// A handle for the memory of a shared buffer. Whoever gets it closes it.
+    pub fn handle(&self, buffer: &Buffer) -> Outcome<isize> {
+        let export = self.export.as_ref().ok_or("nothing is shared")?;
+        // SAFETY: made with `Place::Shared`, so it may leave.
+        unsafe {
+            #[cfg(windows)]
+            let handle = export.get_memory_win32_handle(&vk::MemoryGetWin32HandleInfoKHR::default().memory(buffer.memory).handle_type(EXPORT));
+            #[cfg(not(windows))]
+            let handle = export.get_memory_fd(&vk::MemoryGetFdInfoKHR::default().memory(buffer.memory).handle_type(EXPORT));
+            handle.map(|h| h as isize).map_err(why("sharing"))
         }
     }
 
@@ -180,6 +239,8 @@ pub enum Place {
     Upload,
     /// Read by the processor.
     Read,
+    /// OpenGL can have it, too.
+    Shared,
 }
 
 pub struct Buffer {
@@ -187,6 +248,8 @@ pub struct Buffer {
     memory: vk::DeviceMemory,
     pub address: u64,
     pub size: u64,
+    /// Of the memory below it, at least `size`.
+    pub room: u64,
     bytes: *mut u8,
 }
 
@@ -206,6 +269,6 @@ impl Buffer {
 
 impl Buffer {
     pub fn none() -> Self {
-        Self { handle: vk::Buffer::null(), memory: vk::DeviceMemory::null(), address: 0, size: 0, bytes: std::ptr::null_mut() }
+        Self { handle: vk::Buffer::null(), memory: vk::DeviceMemory::null(), address: 0, size: 0, room: 0, bytes: std::ptr::null_mut() }
     }
 }

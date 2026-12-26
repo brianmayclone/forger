@@ -311,6 +311,11 @@ pub fn gl() -> Option<&'static Gl> {
     with(|p| p.app.open.as_ref().map(|o| o.context.gl)).flatten()
 }
 
+/// The part of OpenGL that takes memory of others, if there is one.
+pub fn sharing() -> Option<&'static crate::gl::sharing::Sharing> {
+    with(|p| p.app.open.as_ref().and_then(|o| o.context.sharing)).flatten()
+}
+
 thread_local! {
     static LAST: RefCell<Vec<fn()>> = const { RefCell::new(Vec::new()) };
 }

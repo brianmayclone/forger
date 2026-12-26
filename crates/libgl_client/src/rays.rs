@@ -2,12 +2,15 @@
 //! draws and gets two textures of the size of the picture, see `forger_trace`.
 //! Not a part of libgl of anyOS, the game asks for it only with `native`.
 
+mod shared;
+
 use std::cell::RefCell;
 
 pub use forger_trace::View as RayView;
 use forger_trace::{Tracer, FLOATS};
 
 use crate::{constants::*, gl};
+use shared::Shared;
 
 const RGBA16F: i32 = 0x881A;
 const HALF_FLOAT: u32 = 0x140B;
@@ -16,6 +19,9 @@ const HALF_FLOAT: u32 = 0x140B;
 struct Rays {
     asked: bool,
     tracer: Option<Tracer>,
+    /// Pictures stay on the card. Tried once.
+    shares: bool,
+    shared: Option<Shared>,
     textures: [u32; 2],
     size: (u32, u32),
     pictures: u32,
@@ -32,6 +38,7 @@ fn with<T>(work: impl FnOnce(&mut Tracer) -> Result<T, String>) -> Option<T> {
             Ok(done) => Some(done),
             Err(e) => {
                 forger_platform::say!("ray tracing stops: {e}");
+                r.shared = None;
                 r.tracer = None;
                 None
             }
@@ -48,10 +55,16 @@ pub fn rays_available() -> bool {
             let wish = std::env::var("FORGER_RAYS").unwrap_or_default();
             if wish != "off" {
                 match Tracer::open(wish == "any") {
-                    Ok(tracer) => {
-                        forger_platform::say!("ray tracing is possible on {}", tracer.card());
+                    Ok(mut tracer) => {
+                        // FORGER_RAYS_SHARE=off takes the way over the processor.
+                        r.shares = std::env::var("FORGER_RAYS_SHARE").as_deref() != Ok("off") && tracer.share(&shared::cards());
+                        forger_platform::say!("ray tracing is possible on {}, pictures {}", tracer.card(), if r.shares { "stay there" } else { "go over the processor" });
                         r.tracer = Some(tracer);
-                        forger_platform::window::before_the_end(|| RAYS.with(|r| r.borrow_mut().tracer = None));
+                        forger_platform::window::before_the_end(|| RAYS.with(|r| {
+                            let r = &mut *r.borrow_mut();
+                            r.shared = None;
+                            r.tracer = None;
+                        }));
                     }
                     Err(e) => forger_platform::say!("no ray tracing: {e}"),
                 }
@@ -110,47 +123,89 @@ fn brightness(light: &[u8], sun: f32) -> f32 {
     sum / f32::max(many, 1.0)
 }
 
+/// Fills the two textures. The points come from the processor, or, if `light`
+/// and `lamps` are offsets, from the buffer that is bound.
+fn fill(textures: [u32; 2], (width, height): (u32, u32), new: bool, light: *const u8, lamps: *const u8) {
+    let gl = gl();
+    let (w, h) = (width as i32, height as i32);
+    for (id, internal, kind, data) in [(textures[0], RGBA16F, HALF_FLOAT, light), (textures[1], 0x8058, GL_UNSIGNED_BYTE, lamps)] {
+        gl.bind_texture(GL_TEXTURE_2D, id);
+        if new {
+            for (key, value) in [
+                (GL_TEXTURE_MIN_FILTER, GL_NEAREST),
+                (GL_TEXTURE_MAG_FILTER, GL_NEAREST),
+                (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE),
+                (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE),
+            ] {
+                gl.tex_parameteri(GL_TEXTURE_2D, key, value as i32);
+            }
+            gl.tex_image_2d(GL_TEXTURE_2D, 0, internal, w, h, 0, GL_RGBA, kind, data.cast());
+        } else {
+            gl.tex_sub_image_2d(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, kind, data.cast());
+        }
+    }
+}
+
+impl Rays {
+    /// The picture without a way over the processor.
+    fn on_card(&mut self, view: &RayView, size: (u32, u32), new: bool, sun: f32) -> Result<f32, String> {
+        let tracer = self.tracer.as_mut().ok_or("no card")?;
+        if new || self.shared.is_none() {
+            self.shared = None;
+            let (handles, room) = tracer.handles(size.0, size.1)?;
+            self.shared = Some(Shared::new(handles, room, size.0 as usize * size.1 as usize * forger_trace::POINT)?);
+        }
+        let shared = self.shared.as_mut().ok_or("no buffers")?;
+        shared.wait(tracer.next_turn());
+        let done = tracer.picture_on_card(view, size.0, size.1)?;
+        let lamps = size.0 as usize * size.1 as usize * 8;
+        shared.read(done.turn, || fill(self.textures, size, new, std::ptr::null(), lamps as *const u8));
+        Ok(brightness(done.some, sun))
+    }
+
+    fn picture(&mut self, view: &RayView, size: (u32, u32)) -> Result<f32, String> {
+        let new = std::mem::replace(&mut self.size, size) != size;
+        let sun = (view.sunlight[0] * 0.3 + view.sunlight[1] * 0.6 + view.sunlight[2] * 0.1) * 0.5;
+        if self.shares {
+            match self.on_card(view, size, new, sun) {
+                Ok(bright) => return Ok(bright),
+                Err(e) => forger_platform::say!("pictures of the rays go over the processor: {e}"),
+            }
+            (self.shares, self.shared) = (false, None);
+        }
+        let tracer = self.tracer.as_mut().ok_or("no card")?;
+        let all = tracer.picture(view, size.0, size.1)?;
+        let (light, lamps) = all.split_at(size.0 as usize * size.1 as usize * 8);
+        fill(self.textures, size, new, light.as_ptr(), lamps.as_ptr());
+        Ok(brightness(light, sun))
+    }
+}
+
 /// Two textures: light from around with the share of the sun in alpha, and
-/// the share of the lamps in red, then the colour glass gives the sun. The number says how bright it is where the
-/// player looks. `None` if it does not work any more.
+/// the share of the lamps in red, then the colour glass gives the sun. The
+/// number says how bright it is where the player looks. `None` if it does not
+/// work any more.
 pub fn rays_picture(view: &RayView, width: u32, height: u32) -> Option<([u32; 2], f32)> {
-    let (textures, new) = RAYS.with(|r| {
+    RAYS.with(|r| {
         let r = &mut *r.borrow_mut();
+        r.tracer.as_ref()?;
         if r.textures[0] == 0 {
             gl().gen_textures(2, r.textures.as_mut_ptr());
         }
-        (r.textures, std::mem::replace(&mut r.size, (width, height)) != (width, height))
-    });
-    let cost = with(|t| {
-        let all = t.picture(view, width, height)?;
-        let (light, lamps) = all.split_at(width as usize * height as usize * 8);
-        let gl = gl();
-        for (id, internal, kind, data) in [(textures[0], RGBA16F, HALF_FLOAT, light), (textures[1], 0x8058, GL_UNSIGNED_BYTE, lamps)] {
-            gl.bind_texture(GL_TEXTURE_2D, id);
-            let (w, h) = (width as i32, height as i32);
-            if new {
-                for (key, value) in [
-                    (GL_TEXTURE_MIN_FILTER, GL_NEAREST),
-                    (GL_TEXTURE_MAG_FILTER, GL_NEAREST),
-                    (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE),
-                    (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE),
-                ] {
-                    gl.tex_parameteri(GL_TEXTURE_2D, key, value as i32);
-                }
-                gl.tex_image_2d(GL_TEXTURE_2D, 0, internal, w, h, 0, GL_RGBA, kind, data.as_ptr().cast());
-            } else {
-                gl.tex_sub_image_2d(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, kind, data.as_ptr().cast());
+        let bright = match r.picture(view, (width, height)) {
+            Ok(bright) => bright,
+            Err(e) => {
+                forger_platform::say!("ray tracing stops: {e}");
+                r.shared = None;
+                r.tracer = None;
+                return None;
             }
-        }
-        let bright = brightness(light, (view.sunlight[0] * 0.3 + view.sunlight[1] * 0.6 + view.sunlight[2] * 0.1) * 0.5);
-        Ok((t.cost, t.meshes(), bright))
-    })?;
-    RAYS.with(|r| {
-        let r = &mut *r.borrow_mut();
+        };
         r.pictures += 1;
         if r.pictures % 600 == 60 {
-            forger_platform::say!("rays: {:.1} ms per picture, {} meshes, {width}x{height}", cost.0, cost.1);
+            let t = r.tracer.as_ref()?;
+            forger_platform::say!("rays: {:.1} ms per picture, {} meshes, {width}x{height}", t.cost, t.meshes());
         }
-    });
-    Some((textures, cost.2))
+        Some((r.textures, bright))
+    })
 }

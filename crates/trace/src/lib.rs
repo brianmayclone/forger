@@ -63,16 +63,38 @@ struct Pictures {
     seen: [Buffer; 2],
     memory: [Buffer; 2],
     turn: [Buffer; 2],
-    result: Buffer,
+    /// The second one only if OpenGL reads them.
+    result: [Buffer; 2],
+    /// Light of some points for the processor, only with two results.
+    some: Buffer,
 }
 
+/// The picture has stayed on the card.
+pub struct OnCard<'a> {
+    /// Which of the two buffers has it.
+    pub turn: usize,
+    /// Light of points spread over the picture, four half floats each.
+    pub some: &'a [u8],
+}
+
+/// Points that the processor gets to see of a picture on the card.
+const SOME: u64 = 499;
+
 impl Pictures {
-    fn new(device: &Device, width: u32, height: u32) -> Outcome<Self> {
+    fn new(device: &Device, width: u32, height: u32, share: bool) -> Outcome<Self> {
         let points = width as u64 * height as u64;
         let mut made = Vec::new();
-        for i in 0..7 {
-            let (bytes, place) = if i == 6 { (POINT as u64, Place::Read) } else { (16, Place::Card) };
-            match device.buffer(points * bytes, vk::BufferUsageFlags::STORAGE_BUFFER, place) {
+        let storage = vk::BufferUsageFlags::STORAGE_BUFFER;
+        let all = points * POINT as u64;
+        let mut wanted = vec![(points * 16, storage, Place::Card); 6];
+        if share {
+            wanted.extend([(all, storage, Place::Shared); 2]);
+            wanted.push((SOME * 8, vk::BufferUsageFlags::TRANSFER_DST, Place::Read));
+        } else {
+            wanted.push((all, storage, Place::Read));
+        }
+        for (bytes, usage, place) in wanted {
+            match device.buffer(bytes, usage, place) {
                 Ok(b) => made.push(b),
                 Err(e) => {
                     made.into_iter().for_each(|b| device.free(b));
@@ -81,8 +103,8 @@ impl Pictures {
             }
         }
         let mut next = made.into_iter();
-        let mut one = || next.next().unwrap();
-        Ok(Self { width, height, seen: [one(), one()], memory: [one(), one()], turn: [one(), one()], result: one() })
+        let mut one = || next.next().unwrap_or_else(Buffer::none);
+        Ok(Self { width, height, seen: [one(), one()], memory: [one(), one()], turn: [one(), one()], result: [one(), one()], some: one() })
     }
 
     /// Source and goal of a way: 0 from one to the other, 1 from the memory
@@ -91,11 +113,12 @@ impl Pictures {
         let [a, b] = &self.turn;
         let (source, goal) = [(a, b), (&self.memory[now], a), (b, a)][way];
         let old = 1 - now;
-        [&self.seen[now], &self.seen[old], source, goal, &self.memory[now], &self.memory[old], &self.result]
+        let result = &self.result[if self.some.size > 0 { now } else { 0 }];
+        [&self.seen[now], &self.seen[old], source, goal, &self.memory[now], &self.memory[old], result]
     }
 
     fn release(self, device: &Device) {
-        self.seen.into_iter().chain(self.memory).chain(self.turn).chain([self.result]).for_each(|b| device.free(b));
+        self.seen.into_iter().chain(self.memory).chain(self.turn).chain(self.result).chain([self.some]).for_each(|b| device.free(b));
     }
 }
 
@@ -113,6 +136,8 @@ pub struct Tracer {
     frame: Buffer,
     palette: Buffer,
     pictures: Option<Pictures>,
+    /// OpenGL reads the pictures on the card.
+    share: bool,
     old: Option<View>,
     number: u32,
     /// Milliseconds of the last pictures.
@@ -162,7 +187,7 @@ impl Tracer {
             let frame = device.buffer(FRAME_BYTES as u64 * 2, vk::BufferUsageFlags::UNIFORM_BUFFER, Place::Upload)?;
             let palette = device.buffer(MATERIALS as u64 * 16, vk::BufferUsageFlags::STORAGE_BUFFER, Place::Upload)?;
             palette.write(0, &[[0.5f32; 4]; MATERIALS]);
-            Ok(Self { scene: Scene::default(), pool, commands, fence, layout, pipe_layout, pipes, sets_pool, sets, frame, palette, pictures: None, old: None, number: 0, cost: 0.0, device })
+            Ok(Self { scene: Scene::default(), pool, commands, fence, layout, pipe_layout, pipes, sets_pool, sets, frame, palette, pictures: None, share: false, old: None, number: 0, cost: 0.0, device })
         }
     }
 
@@ -206,18 +231,73 @@ impl Tracer {
         self.old = None;
     }
 
-    /// The top row first: for each point four half floats, light from around
-    /// and the share of the sun. Then for each four bytes, the share
-    /// of the lamps and the colour that glass gives the sun there.
-    pub fn picture(&mut self, view: &View, width: u32, height: u32) -> Outcome<&[u8]> {
-        let begin = Instant::now();
+    /// From now on pictures stay on the card, if OpenGL draws with this one
+    /// as well: `cards` are the numbers it knows. False if that can not be.
+    pub fn share(&mut self, cards: &[[u8; 16]]) -> bool {
+        self.set_share(self.device.shares() && cards.contains(&self.device.uuid));
+        self.share
+    }
+
+    fn set_share(&mut self, share: bool) {
+        if std::mem::replace(&mut self.share, share) != share {
+            // Every picture is waited for, so nothing uses them.
+            if let Some(old) = self.pictures.take() {
+                old.release(&self.device);
+            }
+        }
+    }
+
+    /// Which of the two shared buffers the next picture goes to.
+    pub fn next_turn(&self) -> usize {
+        (self.number.wrapping_add(1) & 1) as usize
+    }
+
+    /// Makes room for shared pictures of this size. The handles are for the
+    /// two buffers and belong to the caller, with the bytes of each.
+    pub fn handles(&mut self, width: u32, height: u32) -> Outcome<([isize; 2], u64)> {
+        self.room(width, height)?;
+        let [a, b] = &self.pictures.as_ref().unwrap().result;
+        Ok(([self.device.handle(a)?, self.device.handle(b)?], a.room))
+    }
+
+    fn room(&mut self, width: u32, height: u32) -> Outcome<()> {
         if self.pictures.as_ref().is_none_or(|p| (p.width, p.height) != (width, height)) {
             if let Some(old) = self.pictures.take() {
                 old.release(&self.device);
             }
-            self.pictures = Some(Pictures::new(&self.device, width, height)?);
+            self.pictures = Some(Pictures::new(&self.device, width, height, self.share)?);
             self.old = None;
         }
+        Ok(())
+    }
+
+    /// The same as `picture` after `share`, but it stays where it is.
+    pub fn picture_on_card(&mut self, view: &View, width: u32, height: u32) -> Outcome<OnCard<'_>> {
+        if !self.share {
+            return Err("nothing is shared".into());
+        }
+        let turn = self.next_turn();
+        self.trace(view, width, height)?;
+        // SAFETY: mapped and that large, and written only in the next call.
+        let some = unsafe { std::slice::from_raw_parts(self.pictures.as_ref().unwrap().some.mapped().cast(), SOME as usize * 8) };
+        Ok(OnCard { turn, some })
+    }
+
+    /// The top row first: for each point four half floats, light from around
+    /// and the share of the sun. Then for each four bytes, the share
+    /// of the lamps and the colour that glass gives the sun there.
+    pub fn picture(&mut self, view: &View, width: u32, height: u32) -> Outcome<&[u8]> {
+        self.set_share(false);
+        self.trace(view, width, height)?;
+        let bytes = width as usize * height as usize * POINT;
+        // SAFETY: mapped and that large, and the card writes it only within
+        // the next call, which needs `self` for itself.
+        Ok(unsafe { std::slice::from_raw_parts(self.pictures.as_ref().unwrap().result[0].mapped().cast(), bytes) })
+    }
+
+    fn trace(&mut self, view: &View, width: u32, height: u32) -> Outcome<()> {
+        let begin = Instant::now();
+        self.room(width, height)?;
         self.number = self.number.wrapping_add(1);
         let now = (self.number & 1) as usize;
         self.describe(view, width, height);
@@ -238,8 +318,19 @@ impl Tracer {
                 vk.cmd_dispatch(commands, width.div_ceil(8), height.div_ceil(8), 1);
                 barrier(&self.device, commands);
             }
-            let host = [vk::MemoryBarrier::default().src_access_mask(vk::AccessFlags::SHADER_WRITE).dst_access_mask(vk::AccessFlags::HOST_READ)];
-            vk.cmd_pipeline_barrier(commands, vk::PipelineStageFlags::COMPUTE_SHADER, vk::PipelineStageFlags::HOST, vk::DependencyFlags::empty(), &host, &[], &[]);
+            let (mut stage, mut written) = (vk::PipelineStageFlags::COMPUTE_SHADER, vk::AccessFlags::SHADER_WRITE);
+            if self.share {
+                use vk::{AccessFlags as A, PipelineStageFlags as S};
+                let copy = [vk::MemoryBarrier::default().src_access_mask(written).dst_access_mask(A::TRANSFER_READ)];
+                vk.cmd_pipeline_barrier(commands, stage, S::TRANSFER, vk::DependencyFlags::empty(), &copy, &[], &[]);
+                let points = width as u64 * height as u64;
+                let step = (points / SOME).max(1);
+                let parts: Vec<_> = (0..SOME).map(|i| vk::BufferCopy::default().src_offset((i * step).min(points - 1) * 8).dst_offset(i * 8).size(8)).collect();
+                vk.cmd_copy_buffer(commands, pictures.result[now].handle, pictures.some.handle, &parts);
+                (stage, written) = (S::TRANSFER, A::TRANSFER_WRITE);
+            }
+            let host = [vk::MemoryBarrier::default().src_access_mask(written).dst_access_mask(vk::AccessFlags::HOST_READ)];
+            vk.cmd_pipeline_barrier(commands, stage, vk::PipelineStageFlags::HOST, vk::DependencyFlags::empty(), &host, &[], &[]);
             vk.end_command_buffer(commands).map_err(why("commands"))?;
             vk.queue_submit(self.device.queue, &[vk::SubmitInfo::default().command_buffers(&[commands])], self.fence).map_err(why("start"))?;
             vk.wait_for_fences(&[self.fence], true, 10_000_000_000).map_err(why("the card does not answer"))?;
@@ -249,10 +340,7 @@ impl Tracer {
         self.old = Some(*view);
         let spent = begin.elapsed().as_secs_f32() * 1000.0;
         self.cost = if self.cost == 0.0 { spent } else { self.cost * 0.95 + spent * 0.05 };
-        let bytes = width as usize * height as usize * POINT;
-        // SAFETY: mapped and that large, and the card writes it only within
-        // the next call, which needs `self` for itself.
-        Ok(unsafe { std::slice::from_raw_parts(self.pictures.as_ref().unwrap().result.mapped().cast(), bytes) })
+        Ok(())
     }
 
     fn describe(&self, view: &View, width: u32, height: u32) {

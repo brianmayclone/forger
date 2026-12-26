@@ -5,12 +5,12 @@ use std::ffi::{c_char, c_void, CStr};
 pub type Pointer = *const c_void;
 
 macro_rules! functions {
-    ($($name:ident = $symbol:literal ($($arg:ident: $type:ty),*) $(-> $result:ty)?;)*) => {
-        pub struct Gl {
+    ($table:ident; $($name:ident = $symbol:tt ($($arg:ident: $type:ty),*) $(-> $result:ty)?;)*) => {
+        pub struct $table {
             $($name: unsafe extern "system" fn($($type),*) $(-> $result)?,)*
         }
 
-        impl Gl {
+        impl $table {
             /// `find` looks a function up in the driver.
             ///
             /// # Safety
@@ -19,8 +19,8 @@ macro_rules! functions {
             pub unsafe fn load(find: impl Fn(&CStr) -> Pointer) -> Result<Self, String> {
                 Ok(Self {
                     $($name: {
-                        let symbol = CStr::from_bytes_with_nul(concat!($symbol, "\0").as_bytes()).unwrap();
-                        let found = find(symbol);
+                        let symbol = std::ffi::CString::new($symbol).unwrap();
+                        let found = find(&symbol);
                         if found.is_null() {
                             return Err(format!("the graphics driver has no {}", $symbol));
                         }
@@ -41,7 +41,9 @@ macro_rules! functions {
     };
 }
 
-functions! {
+pub mod sharing;
+
+functions! { Gl;
     active_texture = "glActiveTexture"(unit: u32);
     attach_shader = "glAttachShader"(program: u32, shader: u32);
     bind_attrib_location = "glBindAttribLocation"(program: u32, index: u32, name: *const c_char);

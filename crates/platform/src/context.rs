@@ -13,12 +13,13 @@ use raw_window_handle::HasWindowHandle;
 use winit::event_loop::ActiveEventLoop;
 use winit::window::{Window, WindowAttributes};
 
-use crate::gl::{self, Gl};
+use crate::gl::{self, sharing::Sharing, Gl};
 
 pub struct Context {
     surface: Surface<WindowSurface>,
     context: PossiblyCurrentContext,
     pub gl: &'static Gl,
+    pub sharing: Option<&'static Sharing>,
     canvas: Canvas,
 }
 
@@ -59,13 +60,15 @@ impl Context {
         }
         // SAFETY: the context stays current in this thread until the end.
         let gl: &'static Gl = Box::leak(Box::new(unsafe { Gl::load(|name: &CStr| display.get_proc_address(name)) }?));
+        // SAFETY: as above.
+        let sharing = unsafe { Sharing::find(gl, |name: &CStr| display.get_proc_address(name)) }.map(|s| &*Box::leak(Box::new(s)));
         crate::say!("graphics: {} | {} | {}", gl.text(gl::VENDOR), gl.text(gl::RENDERER), gl.text(gl::VERSION));
-        Ok((window, Self { surface, context, gl, canvas: Canvas::default() }))
+        Ok((window, Self { surface, context, gl, sharing, canvas: Canvas::default() }))
     }
 
     /// The window has to live until this is done.
     pub fn close(self) {
-        let Self { surface, context, gl, canvas } = self;
+        let Self { surface, context, gl, canvas, .. } = self;
         if canvas.texture != 0 {
             gl.delete_framebuffers(1, &canvas.framebuffer);
             gl.delete_textures(1, &canvas.texture);

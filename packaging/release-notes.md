@@ -13,6 +13,7 @@ New:
 
 - **Updates come by themselves** from now on, on every system. Please install
   this version by hand once more. You can turn it off under Settings, Game.
+  Tried on Linux so far, not yet on Windows and macOS.
 - The campaign goes on: chapters 2 to 4 with rams, water pipes, fountains,
   houses and more. A new wagon helps to lay track.
 - Storms come as a front you can see from afar, with rough sea. Ships at

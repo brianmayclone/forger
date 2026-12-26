@@ -204,6 +204,11 @@ impl Tracer {
         &self.device.name
     }
 
+    /// Why there is no DLSS, `None` if there is.
+    pub fn no_dlss(&self) -> Option<&str> {
+        self.device.dlss.as_ref().err().map(String::as_str)
+    }
+
     pub fn meshes(&self) -> usize {
         self.scene.len()
     }

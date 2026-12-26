@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 ash = "0.38"
+forger_dlss = { path = "../dlss" }
 
 [build-dependencies]
 naga = { version = "31", features = ["wgsl-in", "spv-out"] }

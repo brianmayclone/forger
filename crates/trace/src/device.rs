@@ -1,6 +1,6 @@
 //! Finds a graphics card that can follow rays, and its memory.
 
-use std::ffi::{c_void, CStr};
+use std::ffi::{c_void, CStr, CString};
 
 use ash::{khr, vk};
 
@@ -35,6 +35,16 @@ pub struct Device {
     /// Tells whether OpenGL draws with the same card.
     pub uuid: [u8; 16],
     export: Option<export::Device>,
+    /// Makes large pictures out of small ones, or why nothing does.
+    pub dlss: Result<forger_dlss::Dlss, String>,
+}
+
+/// All names, if the driver has every one of them.
+fn known(names: Vec<CString>, has: &[vk::ExtensionProperties]) -> Outcome<Vec<CString>> {
+    match names.iter().find(|n| !has.iter().any(|h| h.extension_name_as_c_str() == Ok(n.as_c_str()))) {
+        Some(n) => Err(format!("DLSS needs {}", n.to_string_lossy())),
+        None => Ok(names),
+    }
 }
 
 const NEEDED: [&CStr; 3] = [khr::acceleration_structure::NAME, khr::ray_query::NAME, khr::deferred_host_operations::NAME];
@@ -47,9 +57,24 @@ impl Device {
         unsafe {
             let entry = ash::Entry::load().map_err(|_| "Vulkan is not installed")?;
             let app = vk::ApplicationInfo::default().application_name(c"Forger").api_version(vk::API_VERSION_1_2);
-            let instance = entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None).map_err(why("Vulkan"))?;
+            // DLSS asks for more, but the rays do not wait for it.
+            let offered = entry.enumerate_instance_extension_properties(None).unwrap_or_default();
+            let mut more = forger_dlss::instance_extensions().and_then(|names| known(names, &offered));
+            let names: Vec<_> = more.iter().flatten().map(|n| n.as_ptr()).collect();
+            let info = vk::InstanceCreateInfo::default().application_info(&app);
+            let instance = match entry.create_instance(&info.enabled_extension_names(&names), None) {
+                Err(e) if !names.is_empty() => {
+                    more = Err(why("DLSS")(e));
+                    entry.create_instance(&info, None)
+                }
+                made => made,
+            };
+            let instance = instance.map_err(why("Vulkan"))?;
             match Self::pick(&instance, any) {
-                Ok((card, family, name)) => Self::start(entry, instance, card, family, name),
+                Ok((card, family, name)) => {
+                    let more = more.and_then(|_| forger_dlss::device_extensions(instance.handle(), card));
+                    Self::start(entry, instance, card, family, name, more)
+                }
                 Err(e) => {
                     instance.destroy_instance(None);
                     Err(e)
@@ -91,7 +116,7 @@ impl Device {
         best.map(|(_, card, family, name)| (card, family, name)).ok_or("no graphics card that follows rays".into())
     }
 
-    unsafe fn start(entry: ash::Entry, instance: ash::Instance, card: vk::PhysicalDevice, family: u32, name: String) -> Outcome<Self> {
+    unsafe fn start(entry: ash::Entry, instance: ash::Instance, card: vk::PhysicalDevice, family: u32, name: String, more: Outcome<Vec<CString>>) -> Outcome<Self> {
         let queues = [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&[1.0])];
         let has = instance.enumerate_device_extension_properties(card).unwrap_or_default();
         let mut names = NEEDED.map(CStr::as_ptr).to_vec();
@@ -105,16 +130,30 @@ impl Device {
         if shares {
             names.push(export::NAME.as_ptr());
         }
+        let mut more = more.and_then(|names| known(names, &has));
+        let plain = names.len();
+        for name in more.iter().flatten() {
+            // The older kind of what Vulkan 1.2 has itself, both are too many.
+            if name.as_c_str() != ash::ext::buffer_device_address::NAME && !names[..plain].iter().any(|n| CStr::from_ptr(*n) == name.as_c_str()) {
+                names.push(name.as_ptr());
+            }
+        }
         let mut core = vk::PhysicalDeviceVulkan12Features::default().buffer_device_address(true);
         let mut accel = vk::PhysicalDeviceAccelerationStructureFeaturesKHR::default().acceleration_structure(true);
         let mut query = vk::PhysicalDeviceRayQueryFeaturesKHR::default().ray_query(true);
         let wanted = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queues)
-            .enabled_extension_names(&names)
             .push_next(&mut core)
             .push_next(&mut accel)
             .push_next(&mut query);
-        let vk = match instance.create_device(card, &wanted, None) {
+        let made = match instance.create_device(card, &wanted.enabled_extension_names(&names), None) {
+            Err(e) if names.len() > plain => {
+                more = Err(why("DLSS")(e));
+                instance.create_device(card, &wanted.enabled_extension_names(&names[..plain]), None)
+            }
+            made => made,
+        };
+        let vk = match made {
             Ok(vk) => vk,
             Err(e) => {
                 instance.destroy_instance(None);
@@ -124,7 +163,9 @@ impl Device {
         let mut limits = vk::PhysicalDeviceAccelerationStructurePropertiesKHR::default();
         let mut ids = vk::PhysicalDeviceIDProperties::default();
         instance.get_physical_device_properties2(card, &mut vk::PhysicalDeviceProperties2::default().push_next(&mut limits).push_next(&mut ids));
+        let dlss = more.and_then(|_| forger_dlss::Dlss::open(&entry, &instance, card, &vk));
         Ok(Self {
+            dlss,
             accel: khr::acceleration_structure::Device::new(&instance, &vk),
             queue: vk.get_device_queue(family, 0),
             memory: instance.get_physical_device_memory_properties(card),
@@ -226,6 +267,7 @@ impl Drop for Device {
         // SAFETY: everything made with it is gone or goes with it.
         unsafe {
             let _ = self.vk.device_wait_idle();
+            self.dlss = Err(String::new());
             self.vk.destroy_device(None);
             self.instance.destroy_instance(None);
         }

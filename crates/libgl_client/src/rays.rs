@@ -59,6 +59,10 @@ pub fn rays_available() -> bool {
                         // FORGER_RAYS_SHARE=off takes the way over the processor.
                         r.shares = std::env::var("FORGER_RAYS_SHARE").as_deref() != Ok("off") && tracer.share(&shared::cards());
                         forger_platform::say!("ray tracing is possible on {}, pictures {}", tracer.card(), if r.shares { "stay there" } else { "go over the processor" });
+                        match tracer.no_dlss() {
+                            None => forger_platform::say!("DLSS is possible"),
+                            Some(e) => forger_platform::say!("no DLSS: {e}"),
+                        }
                         r.tracer = Some(tracer);
                         forger_platform::window::before_the_end(|| RAYS.with(|r| {
                             let r = &mut *r.borrow_mut();

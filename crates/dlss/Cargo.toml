@@ -1,0 +1,12 @@
+[package]
+name = "forger_dlss"
+description = "Way to NVIDIA DLSS, which makes a large picture out of a small one"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ash = "0.38"
+
+[build-dependencies]
+cc = "1"

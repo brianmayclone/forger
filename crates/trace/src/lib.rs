@@ -9,7 +9,7 @@ mod enlarge;
 mod scene;
 
 pub use enlarge::{Parts, Step};
-pub use forger_dlss::Quality;
+pub use forger_dlss::{Quality, BUILT_IN as DLSS_BUILT_IN};
 pub use scene::FLOATS;
 
 use std::time::Instant;

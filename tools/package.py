@@ -6,6 +6,7 @@
 Windows gets a setup program (needs makensis), Linux a package for Debian and
 Ubuntu and an archive for all others, macOS a disk image.
 """
+import os
 import pathlib
 import plistlib
 import shutil
@@ -38,12 +39,22 @@ def program(target, name):
     return ROOT / "target" / target / "release" / name
 
 
+def dlss(target, folder):
+    """What a version with DLSS brings along, see tools/fetch_dlss.py."""
+    kit = os.environ.get("FORGER_NGX")
+    if kit:
+        kit = pathlib.Path(kit)
+        shutil.copy2(kit / "lib" / f"Windows_{target.split('-')[0]}" / "rel" / "nvngx_dlss.dll", folder)
+        shutil.copy2(kit / "LICENSE.txt", folder / "NVIDIA-DLSS-LICENSE.txt")
+
+
 def windows(target, name):
     folder = DIST / name
     folder.mkdir()
     shutil.copy2(program(target, "forger.exe"), folder / "Forger.exe")
     shutil.copytree(ROOT / "data", folder / "data")
     papers(folder)
+    dlss(target, folder)
     # The setup program itself runs on both processors.
     values = {"FOLDER": folder, "OUTPUT": DIST / f"{name}-setup.exe", "VERSION": VERSION, "ICON": ICONS / "windows.ico"}
     subprocess.run(["makensis", "-V2", *(f"-D{k}={v}" for k, v in values.items()), PACKAGING / "windows.nsi"], check=True)

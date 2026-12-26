@@ -7,7 +7,7 @@ mod shared;
 
 use std::cell::RefCell;
 
-pub use enlarge::{enlarge, enlarge_size, Small};
+pub use enlarge::{enlarge, enlarge_maker, enlarge_size, Maker, Small};
 pub use forger_trace::View as RayView;
 use forger_trace::{Tracer, FLOATS};
 

@@ -37,6 +37,26 @@ pub struct Small {
     pub milliseconds: f32,
 }
 
+/// Who has to be named for it: a line for the start, and more for the page
+/// about the game.
+pub struct Maker {
+    pub short: &'static str,
+    pub about: &'static [&'static str],
+}
+
+/// The license of the kit asks for this in every version that contains it,
+/// whether or not the card can use it.
+pub fn enlarge_maker() -> Option<Maker> {
+    let tried = || std::env::var("FORGER_DLSS").is_ok_and(|v| v == "test");
+    (forger_trace::DLSS_BUILT_IN || tried()).then_some(Maker {
+        short: "With NVIDIA DLSS and NVIDIA RTX\u{2122} technology",
+        about: &[
+            "NVIDIA DLSS, made with the NVIDIA DLSS SDK. NVIDIA RTX\u{2122}",
+            "\u{a9} NVIDIA Corporation. NVIDIA and NVIDIA RTX are trademarks and/or registered trademarks of NVIDIA Corporation in the U.S. and other countries.",
+        ],
+    })
+}
+
 #[derive(Default)]
 pub struct Enlarger {
     /// It has failed once.

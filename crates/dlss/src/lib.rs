@@ -46,6 +46,9 @@ pub struct Frame {
 /// Movement has the small size, and depth is 1 at the eye and 0 far away.
 pub const FLAGS: i32 = 2 | 8;
 
+/// Whether this version was built with the kit.
+pub const BUILT_IN: bool = cfg!(ngx);
+
 #[cfg(ngx)]
 mod kit;
 #[cfg(ngx)]

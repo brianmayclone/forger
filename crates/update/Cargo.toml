@@ -1,0 +1,13 @@
+[package]
+name = "forger_update"
+description = "Keeps the game up to date without asking"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+forger_platform = { path = "../platform" }
+ed25519-compact = { version = "2", default-features = false }
+flate2 = "1"
+sha2 = "0.10"
+tar = { version = "0.4", default-features = false }

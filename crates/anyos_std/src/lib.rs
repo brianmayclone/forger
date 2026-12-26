@@ -30,6 +30,9 @@ pub mod process;
 pub mod sys;
 pub mod timezone;
 
+/// Newer versions of the game. No part of anyOS, where the store does it.
+pub use forger_update as update;
+
 pub use alloc::{boxed::Box, format, string::String, vec, vec::Vec};
 
 #[doc(hidden)]
@@ -50,7 +53,9 @@ macro_rules! println {
 #[doc(hidden)]
 pub fn start(main: fn()) -> i32 {
     forger_platform::log::catch_panics();
-    if std::panic::catch_unwind(main).is_ok() { 0 } else { 1 }
+    let mut good = true;
+    forger_update::hand_over(|| good = std::panic::catch_unwind(main).is_ok());
+    if good { 0 } else { 1 }
 }
 
 /// The game has no `main` of Rust, so this is the one of C.

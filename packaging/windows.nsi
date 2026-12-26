@@ -48,7 +48,7 @@ Section
   WriteRegDWORD HKCU "${KEY}" "NoRepair" 1
 SectionEnd
 
-; Takes only what came with the game. Saved games stay in .forger, and so
+; Takes only what belongs to the game. Saved games stay in .forger, and so
 ; does anything else in the folder.
 Section "Uninstall"
   Delete "$INSTDIR\Forger.exe"
@@ -59,6 +59,8 @@ Section "Uninstall"
   Delete "$INSTDIR\nvngx_dlss.dll"
   Delete "$INSTDIR\NVIDIA-DLSS-LICENSE.txt"
   RMDir /r "$INSTDIR\data"
+  ; Newer versions that the game has loaded by itself.
+  RMDir /r "$PROFILE\.forger\program"
   Delete "$INSTDIR\Uninstall.exe"
   RMDir "$INSTDIR"
   Delete "$SMPROGRAMS\Forger.lnk"

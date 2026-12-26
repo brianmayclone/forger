@@ -1,0 +1,2 @@
+# The public key of the updates, made with tools/new_update_key.sh.
+# Without a key here the game does not look for updates.

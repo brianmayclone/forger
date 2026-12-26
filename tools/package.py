@@ -58,6 +58,13 @@ def windows(target, name):
     # The setup program itself runs on both processors.
     values = {"FOLDER": folder, "OUTPUT": DIST / f"{name}-setup.exe", "VERSION": VERSION, "ICON": ICONS / "windows.ico"}
     subprocess.run(["makensis", "-V2", *(f"-D{k}={v}" for k, v in values.items()), PACKAGING / "windows.nsi"], check=True)
+    update(folder, name)
+
+
+def update(folder, name):
+    """What the game loads by itself when it is older, see crates/update."""
+    with tarfile.open(DIST / f"{name}-update.tar.gz", "w:gz") as pack:
+        pack.add(folder, name)
 
 
 def linux(target, name):
@@ -149,6 +156,7 @@ def mac(target, name):
     (inside / "Info.plist").write_bytes(plistlib.dumps(about))
     # Signed without a name: the program starts, macOS still warns.
     subprocess.run(["codesign", "--force", "--sign", "-", app], check=True)
+    update(folder, name)
     # The usual window: drag the game onto the folder.
     (folder / "Applications").symlink_to("/Applications")
     subprocess.run(["hdiutil", "create", "-quiet", "-volname", "Forger", "-srcfolder", folder, "-format", "UDZO", "-ov", DIST / f"{name}.dmg"], check=True)

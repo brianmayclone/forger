@@ -55,6 +55,13 @@ NVIDIA RTX. Without one the game looks and runs as before.
 > starts. macOS refuses the first start; allow it under System Settings,
 > Privacy & Security, "Open Anyway".
 
+**Updates** come by themselves: the game looks for a newer version when it
+starts, loads it in the background and uses it from the next start on. It
+sends nothing about you, takes only signed versions, and goes back to the
+installed one if a new one does not start. You can turn this off under
+Settings, Game. Versions up to 0.5.0-build.8 cannot do it yet, so please
+install a newer one by hand once.
+
 ## Controls
 
 | Key | |
@@ -68,7 +75,8 @@ NVIDIA RTX. Without one the game looks and runs as before.
 | <kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd> | Whole screen |
 
 Saved games, settings and `forger.log` are in the folder `.forger` in your
-home folder. They stay when you remove Forger.
+home folder. They stay when you remove Forger. Newer versions that the game
+has loaded are in `.forger/program`; you can delete that folder any time.
 
 ## State
 

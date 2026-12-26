@@ -22,6 +22,9 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: 0
+  # A build by hand is numbered, a tagged version has its own name. The
+  # version is the one in Cargo.toml.
+  FORGER_TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.5.0-build.{0}', github.run_number) }}
 
 jobs:
   # Linux computers are the cheapest, so they do everything they can: both
@@ -96,7 +99,13 @@ jobs:
       - run: python3 tools/build.py aarch64-apple-darwin
       - run: python3 tools/package.py aarch64-apple-darwin
       - uses: actions/upload-artifact@v7
-        with: { name: installers-macos, path: dist/*.dmg, compression-level: 0, retention-days: 7 }
+        with:
+          name: installers-macos
+          path: |
+            dist/*.dmg
+            dist/*.tar.gz
+          compression-level: 0
+          retention-days: 7
 
   release:
     needs: [linux-windows, macos]
@@ -105,19 +114,20 @@ jobs:
     permissions: { contents: write }
     env:
       GH_TOKEN: ${{ github.token }}
-      # A build by hand is numbered, a tagged version has its own name.
-      TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
         with: { pattern: installers-*, path: files, merge-multiple: true }
       - name: Publish
+        env:
+          UPDATE_KEY: ${{ secrets.FORGER_UPDATE_KEY }}
         run: |
-          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-          tag=${TAG:-v$version-build.$GITHUB_RUN_NUMBER}
+          tag=$FORGER_TAG
           cd files
           commit=$(cat ANYOS-COMMIT.txt); rm ANYOS-COMMIT.txt
-          test "$(ls | wc -l)" = 5
+          test "$(ls | wc -l)" = 8
           sha256sum * > SHA256SUMS.txt
+          # Without a signature nobody would get this version by itself.
+          printf '%s\n' "$UPDATE_KEY" | python3 ../tools/sign_update.py "$tag"
           sed "s/@COMMIT@/$commit/g" ../packaging/release-notes.md > ../notes.md
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Forger ${tag#v}" --notes-file ../notes.md *

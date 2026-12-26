@@ -14,6 +14,8 @@ New:
 - Forger runs in the browser, on phones and tablets with buttons for fingers:
   [play it](https://get-anyos.com/forger/play/). This is a test version without
   ray tracing and without games together. `forger-play.zip` holds its files.
+  Phones show less detail when they get slow, and at most 30 pictures a second
+  unless you want more, so they stay cooler.
 - Ice on lakes and the sea in winter. Thin ice breaks below people and ships.
 - The land around you is built in about half the time, so there is less
   stuttering when you come to a new place.

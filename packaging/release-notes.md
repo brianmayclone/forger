@@ -8,17 +8,15 @@
 
 New:
 
-- Research: a desk where discoveries open the way to new machines.
-- Build a nuclear plant with pumps, turbines and a hull. Without enough
-  cooling it becomes dangerous.
-- Later a Tokamak, a fusion reactor that supplies whole villages.
-- Power lines have real limits. Villages with electric light make more and pay
-  better.
-- With ray tracing, a running reactor shines blue on its hall and a burning
-  Tokamak lights its yard violet. Water in dark rooms is dark.
-- Distant land is drawn in levels of detail, foam of rising water thins out.
+- The campaign "The Last Rail" with its first two chapters: people with
+  tasks, talks and decisions that cannot be taken back. It is on the start
+  page and is saved like any world. For one player so far.
+- Ray tracing: finished pictures stay on the graphics card where the driver
+  allows it.
+- Ray tracing: less work in a single picture while a world loads. Far shadows
+  may appear a moment later.
 
-To play together, everybody needs this version. Saved worlds stay usable.
+Saved worlds stay usable.
 
 An early version, see the
 [state](https://github.com/brianmayclone/forger#state) of every system.

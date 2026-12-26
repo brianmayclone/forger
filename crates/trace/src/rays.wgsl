@@ -19,9 +19,18 @@ struct Frame {
     bounce: vec4<f32>,
     meadow: vec4<f32>,
     foliage: vec4<f32>,
-    ground: vec4<f32>,   // snow, wetness, and 1 if there is glass
+    ground: vec4<f32>,   // snow, wetness, 1 if there is glass, and coloured lights
     size: vec4<u32>,     // width, height, number of the picture, lamps
     lamps: array<vec4<f32>, 8>, // w: strength
+    // Lights that are wide and have a colour of their own.
+    glows: array<Glow, 4>,
+}
+
+struct Glow {
+    place: vec3<f32>,
+    radius: f32,
+    colour: vec3<f32>,
+    unused: f32,
 }
 
 struct Triangle {
@@ -226,6 +235,27 @@ fn lamps(place: vec3<f32>, n: vec3<f32>) -> Lamp {
     return Lamp(sum, select(0.0, 1.0, free));
 }
 
+// What the coloured lights give, with what stands in between. Each is a ball,
+// so a ray goes to any point in it.
+fn glows(place: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
+    var sum = vec3<f32>(0.0);
+    for (var i = 0u; i < u32(frame.ground.w); i++) {
+        let glow = frame.glows[i];
+        let up = random() * 2.0 - 1.0;
+        let turn = random() * 6.2831853;
+        let flat = sqrt(1.0 - up * up);
+        let point = glow.place + vec3<f32>(flat * cos(turn), up, flat * sin(turn)) * glow.radius * pow(random(), 0.3333);
+        let way = point - place;
+        let far = dot(way, way);
+        let long = sqrt(far) + 0.001;
+        let part = max(dot(n, way) / long, 0.0) * clamp(1.0 - far * 0.0016, 0.0, 1.0) / (1.0 + far * 0.12);
+        if part > 0.0005 && blocked(place, way / long, max(long - 0.05, 0.01)) == 0.0 {
+            sum += glow.colour * part;
+        }
+    }
+    return sum;
+}
+
 // Where a place was in the last picture, in points. z is its distance.
 fn before(place: vec3<f32>) -> vec3<f32> {
     let way = place - frame.old.eye.xyz;
@@ -320,9 +350,10 @@ fn trace(@builtin(global_invocation_id) id: vec3<u32>) {
             there += frame.sunlight.rgb * facing * dye(pane(at, frame.sun.xyz));
         }
         let glow = lamps(at + m * 0.01, m);
-        there += FLAME * glow.strength * glow.share;
+        there += FLAME * glow.strength * glow.share + glows(at + m * 0.01, m);
         light = colour(other) * there;
     }
+    light += glows(start, n);
     var glass = 0u;
     if bright && (leaf || dot(n, frame.sun.xyz) > 0.0) {
         // Beside the light it may still be known. Without a pane there and

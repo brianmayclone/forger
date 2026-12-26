@@ -38,6 +38,9 @@ pub struct View {
     pub ground: [f32; 2],
     /// Places and strengths of the nearest flames, 0 for none.
     pub lamps: [[f32; 4]; 8],
+    /// Wide lights with a colour: place and radius, then what they give. The
+    /// first with radius 0 ends the list.
+    pub glows: [[[f32; 4]; 2]; 4],
 }
 
 /// Larger than the real sun, so shadows get soft within a few blocks.
@@ -254,6 +257,7 @@ impl Tracer {
     fn describe(&self, view: &View, width: u32, height: u32) {
         let old = self.old.unwrap_or(View { tan: 0.0, ..*view });
         let camera = |v: &View| [four(v.eye, v.tan), four(v.right, v.aspect), four(v.up, 0.0), four(v.ahead, 0.0)];
+        let glows = view.glows.iter().take_while(|g| g[0][3] > 0.0).count() as f32;
         let lamps = view.lamps.iter().take_while(|l| l[3] > 0.0).count() as u32;
         let mut all = Vec::with_capacity(FRAME_BYTES / 16);
         all.extend(camera(view));
@@ -265,10 +269,11 @@ impl Tracer {
             four(view.bounce, 0.0),
             view.meadow,
             view.foliage,
-            [view.ground[0], view.ground[1], self.scene.has_glass() as u32 as f32, 0.0],
+            [view.ground[0], view.ground[1], self.scene.has_glass() as u32 as f32, glows],
             [width, height, self.number, lamps].map(f32::from_bits),
         ]);
         all.extend(view.lamps);
+        all.extend(view.glows.as_flattened());
         all.resize(FRAME_BYTES / 16, [0.0; 4]);
         assert_eq!(std::mem::size_of_val(&all[..]), FRAME_BYTES);
         self.frame.write(0, &all);

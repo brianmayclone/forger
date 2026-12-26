@@ -60,6 +60,7 @@ fn shadows_and_colours() {
         foliage: [1.0, 1.0, 1.0, 0.0],
         ground: [0.0; 2],
         lamps: [[0.0; 4]; 8],
+        glows: Default::default(),
     };
     let (w, h) = (128, 64);
     let mut out = Vec::new();
@@ -109,4 +110,31 @@ fn lamps_throw_shadows() {
     assert!(share(20) > 245 && share(56) < 10);
     // Its light comes back from the wall.
     assert!(point(&out, w, 36, 32)[0] > point(&out, w, 56, 32)[0] * 2.0);
+}
+
+#[test]
+fn a_blue_light_shines_past_a_wall_only_where_it_can() {
+    if std::env::var_os("FORGER_RT").is_none() {
+        return;
+    }
+    let mut t = Tracer::open(true).unwrap();
+    t.put(1, &square([-20.0, 0.0, -20.0], [40.0, 0.0, 0.0], [0.0, 0.0, 40.0], [0.0, 1.0, 0.0], 0)).unwrap();
+    t.put(2, &square([1.0, 0.0, -20.0], [0.0, 2.0, 0.0], [0.0, 0.0, 40.0], [-1.0, 0.0, 0.0], 0)).unwrap();
+    let mut view = View { eye: [0.0, 4.0, 0.0], right: [1.0, 0.0, 0.0], up: [0.0, 0.0, -1.0], ahead: [0.0, -1.0, 0.0], tan: 1.0, aspect: 1.0, sun: [0.0, 1.0, 0.0], ..View::default() };
+    view.glows[0] = [[-1.0, 1.0, 0.0, 0.3], [0.1, 0.5, 2.0, 0.0]];
+    let (w, h) = (64usize, 64usize);
+    let mut out = Vec::new();
+    for _ in 0..24 {
+        out = t.picture(&view, w as u32, h as u32).unwrap().to_vec();
+    }
+    let (before, behind) = (point(&out, w, 20, 32), point(&out, w, 56, 32));
+    eprintln!("blue before the wall {before:?}, behind it {behind:?}");
+    assert!(before[2] > 0.8 && before[2] > before[0] * 8.0);
+    assert!(behind[2] < before[2] * 0.1);
+    // Without the light it is dark again, as soon as the memory fades.
+    view.glows = Default::default();
+    for _ in 0..200 {
+        out = t.picture(&view, w as u32, h as u32).unwrap().to_vec();
+    }
+    assert!(point(&out, w, 20, 32)[2] < 0.05);
 }

@@ -11,14 +11,14 @@ the game itself.
 
 New:
 
-- Forger runs in the browser, on phones and tablets with buttons for fingers:
-  [play it](https://get-anyos.com/forger/play/). This is a test version without
-  ray tracing and without games together. `forger-play.zip` holds its files.
-  Phones show less detail when they get slow, and at most 30 pictures a second
-  unless you want more, so they stay cooler.
-- Ice on lakes and the sea in winter. Thin ice breaks below people and ships.
-- The land around you is built in about half the time, so there is less
-  stuttering when you come to a new place.
+- Tunnels have walled entrances with an arch and a vault of bricks inside.
+- Coal power stations.
+- In the browser the game is faster, above all in large windows. If a phone
+  takes the graphics away, the next start uses a simpler picture. You can
+  [play it here](https://get-anyos.com/forger/play/), it is still a test
+  version without ray tracing and without games together. `forger-play.zip`
+  holds its files.
+- With ray tracing no dark patches stand on walls beside the lamps in tunnels.
 
 Not everything was played by hand yet, above all chapters 5 to 8 and the newer
 side tasks. The new texts are in English and German only. Tell us if something

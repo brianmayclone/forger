@@ -2,7 +2,7 @@
 // are its threads.
 
 import { Files, wasi, Exit } from "./wasi.js";
-import { TAP, AWAY, PRESS, RELEASE } from "./events.js";
+import { TAP, SCROLL, AWAY, PRESS, RELEASE } from "./events.js";
 import { graphics } from "./gl.js";
 import { Screen } from "./screen.js";
 import { spawner, serve, WIDTH, HEIGHT, REAL_WIDTH, REAL_HEIGHT } from "./threads.js";
@@ -66,7 +66,7 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     if (changes.length) postMessage({ changes }, changes.map(([, b]) => b?.buffer).filter(Boolean));
   };
   const clock = { gl: 0, all: 0, worst: 0, pictures: 0 };
-  let calls = graphics(gl, memory);
+  let calls = graphics(gl, memory, touch);
   if (debug) calls = told(gl, calls);
   // Without drawing, a processor that plays graphics card is not in the way.
   if (time === "blind") calls.glDrawArrays = calls.glDrawElements = () => {};
@@ -129,7 +129,7 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
   running = true;
   save();
   let first = true, situation = -1;
-  const { forger_event: event, forger_tap: tap, forger_situation: asked } = program.exports;
+  const { forger_event: event, forger_tap: tap, forger_scroll: scroll, forger_situation: asked } = program.exports;
   if (touch) program.exports.forger_touch(1);
   const step = () => {
     const from = performance.now(), before = clock.gl;
@@ -150,7 +150,8 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
   onmessage = ({ data }) => {
     for (const [kind, a = 0, b = 0, c = 0] of data) {
       if (!running) return;
-      if (kind === TAP) tap(a, b) || [PRESS, RELEASE].forEach((k) => event(k, 2, 0, 0));
+      if (kind === TAP) tap(a, b) || (c && [PRESS, RELEASE].forEach((k) => event(k, c, 0, 0)));
+      else if (kind === SCROLL) scroll(a);
       // There are no pictures out of sight, but the world has to be saved.
       else if (kind === AWAY) step();
       else event(kind, a, b, c);

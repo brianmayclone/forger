@@ -45,7 +45,7 @@ class Reader {
   }
 }
 
-export function graphics(gl, memory) {
+export function graphics(gl, memory, small) {
   const things = [null], places = [];
   const keep = (thing) => things.push(thing) - 1;
   const text = new TextDecoder();
@@ -95,6 +95,13 @@ export function graphics(gl, memory) {
   const kind = (internal, type) => (internal === RGBA16F && type === UNSIGNED_BYTE ? HALF_FLOAT : type);
 
   const reader = new Reader(gl);
+  // Phones take the materials with half as many points along each edge, a
+  // quarter of the memory. The game asks for that size after an error.
+  let refused = 0;
+  const layers = (work) => (target, level, format, w, ...rest) => {
+    if (small && level === 0 && w >= 512) refused = gl.OUT_OF_MEMORY;
+    else work(target, level, format, w, ...rest);
+  };
 
   return {
     text(key, out, room) {
@@ -172,11 +179,11 @@ export function graphics(gl, memory) {
       gl.texImage2D(target, level, internal, w, h, border, format, kind(internal, type), picture(at, w * h * 4));
     },
     glTexSubImage2D: (target, level, x, y, w, h, format, type, at) => gl.texSubImage2D(target, level, x, y, w, h, format, type, bytes(at, w * h * 4)),
-    glTexImage3D: (target, level, internal, w, h, d, border, format, type, at) => gl.texImage3D(target, level, internal, w, h, d, border, format, type, picture(at, w * h * d * each(format))),
+    glTexImage3D: layers((target, level, internal, w, h, d, border, format, type, at) => gl.texImage3D(target, level, internal, w, h, d, border, format, type, picture(at, w * h * d * each(format)))),
     glTexSubImage3D: (target, level, x, y, z, w, h, d, format, type, at) => gl.texSubImage3D(target, level, x, y, z, w, h, d, format, type, bytes(at, w * h * d * each(format))),
     // WebGL wants the content right away, OpenGL also takes none.
     glCompressedTexImage2D: (target, level, format, w, h, border, size, at) => gl.compressedTexImage2D(target, level, format, w, h, border, at ? bytes(at, size) : new Uint8Array(size)),
-    glCompressedTexImage3D: (target, level, format, w, h, d, border, size, at) => gl.compressedTexImage3D(target, level, format, w, h, d, border, at ? bytes(at, size) : new Uint8Array(size)),
+    glCompressedTexImage3D: layers((target, level, format, w, h, d, border, size, at) => gl.compressedTexImage3D(target, level, format, w, h, d, border, at ? bytes(at, size) : new Uint8Array(size))),
     glCompressedTexSubImage2D: (target, level, x, y, w, h, format, size, at) => gl.compressedTexSubImage2D(target, level, x, y, w, h, format, bytes(at, size)),
     glCompressedTexSubImage3D: (target, level, x, y, z, w, h, d, format, size, at) => gl.compressedTexSubImage3D(target, level, x, y, z, w, h, d, format, bytes(at, size)),
 
@@ -211,7 +218,11 @@ export function graphics(gl, memory) {
     glClearColor: (r, g, b, a) => gl.clearColor(r, g, b, a),
     glClear: (mask) => gl.clear(mask),
     glColorMask: (r, g, b, a) => gl.colorMask(!!r, !!g, !!b, !!a),
-    glGetError: () => gl.getError(),
+    glGetError() {
+      const error = refused || gl.getError();
+      refused = 0;
+      return error;
+    },
     glFlush: () => gl.flush(),
     glFinish: () => gl.finish(),
   };

@@ -21,4 +21,5 @@ rustflags = [
     "-C", "link-arg=--export=forger_touch",
     "-C", "link-arg=--export=forger_situation",
     "-C", "link-arg=--export=forger_tap",
+    "-C", "link-arg=--export=forger_scroll",
 ]

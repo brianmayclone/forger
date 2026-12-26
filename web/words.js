@@ -1,6 +1,7 @@
 // The few words of the page itself. The game brings its own translations.
 const WORDS = {
   en: {
+    trial: "Test version",
     loading: "Loading the game", starting: "Starting", closed: "Forger is closed. Your worlds are saved in this browser.",
     again: "Play again", reload: "Try again", click: "Click to go on",
     other: "Forger is already open in another tab.",
@@ -11,6 +12,7 @@ const WORDS = {
     touch: { menu: "Menu", bag: "Supplies", more: "More", jump: "Jump", sneak: "Walk quietly", strike: "Strike and dig", use: "Put down and use", map: "Map", diary: "Diary", helper: "Helper", toss: "Throw away", talk: "Talk", fly: "Fly", view: "Look from outside", whistle: "Whistle", uncouple: "Uncouple", close: "Close", write: "Keyboard" },
   },
   de: {
+    trial: "Testversion",
     loading: "Das Spiel wird geladen", starting: "Es geht los", closed: "Forger ist beendet. Deine Welten sind in diesem Browser gespeichert.",
     again: "Weiterspielen", reload: "Noch einmal versuchen", click: "Klicke, um weiterzuspielen",
     other: "Forger ist schon in einem anderen Tab geöffnet.",
@@ -21,6 +23,7 @@ const WORDS = {
     touch: { menu: "Menü", bag: "Vorräte", more: "Mehr", jump: "Springen", sneak: "Schleichen", strike: "Schlagen und graben", use: "Absetzen und benutzen", map: "Karte", diary: "Tagebuch", helper: "Helfer", toss: "Wegwerfen", talk: "Sprechen", fly: "Fliegen", view: "Von außen sehen", whistle: "Pfeifen", uncouple: "Abkuppeln", close: "Schließen", write: "Tastatur" },
   },
   fr: {
+    trial: "Version de test",
     loading: "Chargement du jeu", starting: "C’est parti", closed: "Forger est fermé. Tes mondes sont enregistrés dans ce navigateur.",
     again: "Rejouer", reload: "Réessayer", click: "Clique pour continuer",
     other: "Forger est déjà ouvert dans un autre onglet.",
@@ -31,6 +34,7 @@ const WORDS = {
     touch: { menu: "Menu", bag: "Provisions", more: "Plus", jump: "Sauter", sneak: "Marcher doucement", strike: "Frapper et creuser", use: "Poser et utiliser", map: "Carte", diary: "Journal", helper: "Aide", toss: "Jeter", talk: "Parler", fly: "Voler", view: "Vue extérieure", whistle: "Sifflet", uncouple: "Dételer", close: "Fermer", write: "Clavier" },
   },
   it: {
+    trial: "Versione di prova",
     loading: "Caricamento del gioco", starting: "Si parte", closed: "Forger è chiuso. I tuoi mondi sono salvati in questo browser.",
     again: "Gioca ancora", reload: "Riprova", click: "Fai clic per continuare",
     other: "Forger è già aperto in un’altra scheda.",

@@ -6,6 +6,7 @@ html, body { height: 100%; overflow: hidden; background: #14110f; color: #e9e2d8
 #hint { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px; background: #000a; pointer-events: none; }
 #card { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: #14110f; }
 #card h1 { font-size: 34px; letter-spacing: .02em; }
+#version { margin-top: -14px; font-size: 14px; color: #b9afa2; }
 #bar { width: min(280px, 70vw); height: 6px; border-radius: 3px; background: #0008; overflow: hidden; }
 #bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(#ffc45a, #f0802a); transition: width .15s; }
 #words { max-width: 46ch; color: #b9afa2; }
@@ -23,6 +24,8 @@ html, body { height: 100%; overflow: hidden; background: #14110f; color: #e9e2d8
 #touch .top { top: calc(var(--edge) + env(safe-area-inset-top)); left: calc(var(--edge) + env(safe-area-inset-left)); }
 #touch .top button { width: 46px; height: 46px; }
 #touch .extra { top: calc(var(--edge) + 58px + env(safe-area-inset-top)); left: calc(var(--edge) + env(safe-area-inset-left)); }
+/* The supplies have their tabs there. */
+#touch.packs .top { left: auto; right: calc(var(--edge) + env(safe-area-inset-right)); }
 /* Next to what the engine shows. */
 #touch.drives .top, #touch.drives .extra { left: calc(256px + env(safe-area-inset-left)); }
 #touch .extra:not(.open) { display: none; }
@@ -32,8 +35,6 @@ html, body { height: 100%; overflow: hidden; background: #14110f; color: #e9e2d8
 #touch .hand .sneak { order: -3; }
 #touch .hand .strike { order: -1; }
 #touch .hand .use { order: -2; }
-#touch .answers { left: 50%; bottom: calc(var(--edge) + env(safe-area-inset-bottom)); transform: translateX(-50%); gap: 8px; }
-#touch .answers button { width: 44px; height: 44px; }
 #touch .stick { left: calc(84px + env(safe-area-inset-left)); top: calc(100% - 148px - env(safe-area-inset-bottom)); width: 116px; height: 116px; margin: -58px; border: 2px solid #fff4; border-radius: 50%; background: #14181c4d; place-content: center; align-items: center; opacity: .7; }
 #touch .stick.near { opacity: 1; }
 #touch .stick.fast { border-color: #f0a03c; }

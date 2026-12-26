@@ -2,11 +2,11 @@
 // gets the same keys and buttons as from a keyboard and a mouse. Only made on
 // phones and tablets, see `mobile`.
 
-import { NAMED, KEY_UP, KEY_DOWN, RELEASE, PRESS, PLACE, WAY, WHEEL, BLUR, TAP } from "./events.js";
+import { NAMED, KEY_UP, KEY_DOWN, RELEASE, PRESS, PLACE, WAY, WHEEL, BLUR, TAP, SCROLL } from "./events.js";
 import { words } from "./words.js";
 
 // What the game tells, the same as in apps/forger/src/touch.rs.
-const WORLD = 1, BAG = 2, WRITES = 4, READS = 8, SEAT = 16, ENGINE = 32, MAY_FLY = 64, DIARY = 128, ONLINE = 256, CAPTURED = 512, ANSWERS = 12;
+const WORLD = 1, BAG = 2, WRITES = 4, READS = 8, SEAT = 16, ENGINE = 32, MAY_FLY = 64, DIARY = 128, ONLINE = 256, CAPTURED = 512, TALKS = 1024, MACHINE = 2048;
 // A finger that moves less, in points of the page, stays in its place.
 const STILL = 10;
 // Milliseconds until a resting finger digs.
@@ -73,7 +73,6 @@ export class Touch {
     this.top = add(root, "div", "top");
     this.extra = add(root, "div", "extra");
     this.hand = add(root, "div", "hand");
-    this.answers = add(root, "div", "answers");
     this.buttons = [];
     const button = (parent, name, shown, down, up) => {
       const b = add(parent, "button", name);
@@ -179,6 +178,7 @@ export class Touch {
     const free = playing(state);
     this.stick.hidden = !free;
     this.root.classList.toggle("drives", !!(state & ENGINE));
+    this.root.classList.toggle("packs", !!(state & BAG));
     if (!free) this.fold(false);
     // The world wants a click before it takes the mouse for looking around.
     if (state & WORLD && !(state & (BAG | WRITES | CAPTURED))) {
@@ -186,16 +186,7 @@ export class Touch {
       this.event(PRESS, 1);
       this.event(RELEASE, 1);
     }
-    if (state >> ANSWERS !== old >> ANSWERS) this.offer(state >> ANSWERS);
     if (old & WRITES && !(state & WRITES)) this.text.blur();
-  }
-
-  offer(count) {
-    this.answers.replaceChildren(...Array.from({ length: count }, (_, i) => {
-      const b = Object.assign(document.createElement("button"), { type: "button", textContent: i + 1 });
-      this.press(b, null, () => this.key(String(i + 1)));
-      return b;
-    }));
   }
 
   letGo() {
@@ -256,7 +247,8 @@ export class Touch {
       f.row += dy;
       const rows = Math.trunc(f.row / ROW);
       f.row -= rows * ROW;
-      for (let i = 0; i < Math.abs(rows); i++) this.event(WHEEL, Math.sign(rows));
+      if (rows && this.state & BAG) this.event(SCROLL, -rows);
+      else for (let i = 0; i < Math.abs(rows); i++) this.event(WHEEL, Math.sign(rows));
     }
   }
 
@@ -265,14 +257,19 @@ export class Touch {
     if (!f) return;
     this.fingers.delete(e.pointerId);
     clearTimeout(f.timer);
-    if (f.stick) return this.lean(null);
+    if (f.stick) {
+      this.lean(null);
+      // The bar below reaches under the stick.
+      if (!f.moved && e.type === "pointerup") this.event(TAP, ...this.place(e), 0);
+      return;
+    }
     if (f.digs) return this.event(RELEASE, 1);
     if (f.moved || e.type === "pointercancel") return;
     // In the world the game first looks whether something lies there.
-    if (f.looks) return this.event(TAP, ...this.place(e));
+    const { state } = this;
+    const button = f.looks || state & TALKS ? 2 : state & READS ? 0 : 1;
     this.event(PLACE, ...this.place(e));
-    this.event(PRESS, 1);
-    this.event(RELEASE, 1);
+    this.event(TAP, ...this.place(e), button);
   }
 
   /// Where the stick stands, from its middle, as the four keys for walking.

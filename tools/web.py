@@ -93,6 +93,8 @@ def pack_all():
         for f in sorted(OUT.rglob("*")):
             if f.is_file():
                 out.write(f, f.relative_to(OUT).as_posix())
+    if not LARGE.exists():
+        return
     with tarfile.open(ROOT / "dist" / "forger-web-files.tar.gz", "w:gz", compresslevel=1) as out:
         for f in sorted((LARGE / "files").iterdir()):
             out.add(f, f"files/{f.name}", filter=anonymous)
@@ -132,11 +134,9 @@ def main():
     options.add_argument("--no-build", action="store_true")
     options.add_argument("--port", type=int, default=8765)
     options.add_argument("--files", metavar="ADDRESS", help="where the large files will be")
-    options.add_argument("--pack", action="store_true", help="also write dist/forger-play.zip and dist/forger-web-files.tar.gz")
+    options.add_argument("--pack", action="store_true", help="also write dist/forger-play.zip, and dist/forger-web-files.tar.gz with --files")
     options.add_argument("--plain", action="store_true", help="serve without the headers for threads")
     options = options.parse_args()
-    if options.pack and not options.files:
-        raise SystemExit("--pack needs --files")
     if options.files and not options.files.endswith("/"):
         options.files += "/"
     build(options.files, not options.no_build)

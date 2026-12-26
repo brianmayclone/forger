@@ -113,6 +113,7 @@ async function start() {
   if (!mine) return say(words.other, words.reload);
 
   const about = await (await fetch("files.json", { cache: "no-cache" })).json();
+  $("version").textContent = `${words.trial} ${about.version}`;
   const loader = new Loader(about.files, new URL(about.base, location.href));
   await loader.begin();
   // Only what the start needs. The rest comes while the game already runs.
@@ -196,7 +197,7 @@ async function start() {
       });
     },
     situation({ situation }) {
-      needs = situation & 2 ? NEEDS.bag : (situation & 9) === 1 ? NEEDS.world : NEEDS.page;
+      needs = situation & 2048 ? NEEDS.bag : (situation & 9) === 1 ? NEEDS.world : NEEDS.page;
       fit(control, needs);
       input.touch.situation(situation);
     },

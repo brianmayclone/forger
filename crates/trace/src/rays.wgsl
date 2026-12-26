@@ -332,16 +332,21 @@ fn trace(@builtin(global_invocation_id) id: vec3<u32>) {
     let eye = frame.now.eye.xyz;
     let ray = ray_at(frame.now, vec2<f32>(id.xy) + 0.5);
     let hit = follow(eye, ray, FAR);
-    seen[i] = vec4<f32>(hit.normal, hit.distance);
+    let leaf = hit.leafy > 0.1;
+    // Two walls may stand back to back in the same place, then the ray may
+    // find the one that looks away. Leaves have two sides. Normals of round
+    // things may lean away a little.
+    var n = hit.normal;
+    if !leaf && dot(n, ray) > 0.3 {
+        n = -n;
+    }
+    seen[i] = vec4<f32>(n, hit.distance);
     if hit.distance == 0.0 {
         source[i] = pack(Light(sky(vec3<f32>(0.0, 1.0, 0.0)), 1.0, 1.0, 0.0, 0.0, 0.0));
         return;
     }
-    // Leaves have two sides.
-    var n = hit.normal;
     let away = 0.004 + hit.distance * 0.0006;
     let place = eye + ray * hit.distance;
-    let leaf = hit.leafy > 0.1;
     let start = place + n * away;
 
     var share = 0.0;

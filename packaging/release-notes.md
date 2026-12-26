@@ -25,9 +25,9 @@ Chapters 5 and 6 are new and have only been tried in parts. Tell us if
 something is wrong.
 
 Since 0.5.0-build.9 the game gets new versions by itself: they load in the
-background and run from the next start on. On Windows and macOS this has not
-been tried yet. If you have an older version, please install this one by hand
-once.
+background and run from the next start on. This was tried on Linux and Windows
+on ARM, not yet on Windows x64 and macOS. If you have an older version, please
+install this one by hand once.
 
 To play together, everybody needs this version. Saved worlds stay usable.
 

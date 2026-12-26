@@ -85,15 +85,15 @@ have a column each:
 
 | System | Builds | Starts | Seen by a person |
 |---|---|---|---|
-| Linux x86-64 | ✅ | ✅ | title, menus, world, saving and loading, two games together |
-| Windows ARM64 | ✅ | ✅ | title, cave, chapel and village, each with and without ray tracing |
+| Linux x86-64 | ✅ | ✅ | title, menus, world, saving and loading, two games together, updating itself |
+| Windows ARM64 | ✅ | ✅ | title, cave, chapel and village, each with and without ray tracing, updating itself |
 | Windows x64 | ✅ | ✅ | title |
 | macOS, Apple Silicon | ✅ | ✅ | title |
 
 Most of this happened on computers that calculate the picture without a
 graphics card. On a real one a player had steady 60 pictures per second.
 Ray tracing ran with 60 on an NVIDIA RTX Spark under Windows ARM64. Not tried
-so far: ray tracing on other cards, sound from a speaker, and playing
+so far: updates on Windows x64 and macOS, ray tracing on other cards, sound from a speaker, and playing
 together between two computers.
 
 ## How it works

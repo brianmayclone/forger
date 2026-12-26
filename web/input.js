@@ -1,11 +1,8 @@
-// Keyboard and mouse. The numbers of keys and events are those of
-// crates/platform/src/input.rs and web/window.rs.
+// Keyboard and mouse.
 
-const NAMED = {
-  Enter: 0x100, Backspace: 0x101, Tab: 0x102, Escape: 0x103, " ": 0x104, ArrowUp: 0x105, ArrowDown: 0x106, ArrowLeft: 0x107, ArrowRight: 0x108,
-  Delete: 0x120, Home: 0x121, End: 0x122, PageUp: 0x123, PageDown: 0x124,
-};
-const KEY_UP = 0, KEY_DOWN = 1, RELEASE = 2, PRESS = 3, PLACE = 4, WAY = 5, WHEEL = 6, BLUR = 7, FULL = 8;
+import { NAMED, KEY_UP, KEY_DOWN, RELEASE, PRESS, PLACE, WAY, WHEEL, BLUR, FULL, AWAY } from "./events.js";
+import { Touch } from "./touch.js";
+
 const BUTTONS = [1, 3, 2];
 
 function numbers(key) {
@@ -18,7 +15,8 @@ function numbers(key) {
 
 export class Input {
   /// `send` gets lists of events. `points` is the size of the picture.
-  constructor(stage, send, points, hint) {
+  /// `fingers` is the place for the buttons on phones, or nothing.
+  constructor(stage, send, points, hint, fingers) {
     Object.assign(this, { stage, points, hint });
     this.waiting = [];
     this.send = send;
@@ -28,6 +26,7 @@ export class Input {
     this.rest = [0, 0];
     this.down = new Map();
     this.left = 0;
+    if (fingers) this.touch = new Touch(fingers, stage, (...one) => this.event(...one), (e) => this.where(e));
     const on = (what, where, work) => where.addEventListener(what, work, { passive: false });
 
     on("keydown", window, (e) => this.key(e, true));
@@ -38,7 +37,14 @@ export class Input {
     on("contextmenu", stage, (e) => e.preventDefault());
     on("wheel", stage, (e) => this.turn(e));
     on("blur", window, () => this.blur());
-    on("visibilitychange", document, () => document.hidden && this.blur());
+    on("visibilitychange", document, () => {
+      if (!document.hidden) return;
+      // Phones may end a page out of sight without a word.
+      if (this.wanted) this.escape();
+      this.blur();
+      this.event(AWAY);
+      this.flush();
+    });
     on("pointerlockchange", document, () => this.lock());
     on("pointerlockerror", document, () => this.tell());
     on("fullscreenchange", document, () => {
@@ -54,8 +60,23 @@ export class Input {
   }
 
   event(...one) {
-    if (!this.waiting.length) queueMicrotask(() => this.send(this.waiting.splice(0)));
+    if (!this.waiting.length) queueMicrotask(() => this.flush());
     this.waiting.push(one);
+  }
+
+  flush() {
+    if (this.waiting.length) this.send(this.waiting.splice(0));
+  }
+
+  /// Where on the picture this is.
+  where(e) {
+    const [w, h] = this.points(), box = this.stage.getBoundingClientRect();
+    return [Math.floor(((e.clientX - box.left) * w) / box.width), Math.floor(((e.clientY - box.top) * h) / box.height)];
+  }
+
+  escape() {
+    this.event(KEY_DOWN, NAMED.Escape, 0, 0);
+    this.event(KEY_UP, NAMED.Escape, 0, 0);
   }
 
   key(e, down) {
@@ -104,8 +125,7 @@ export class Input {
       this.rest = [x - way[0], y - way[1]];
       if (way[0] || way[1]) this.event(WAY, ...way);
     } else if (!this.wanted) {
-      const [w, h] = this.points(), box = this.stage.getBoundingClientRect();
-      this.event(PLACE, Math.floor(((e.clientX - box.left) * w) / box.width), Math.floor(((e.clientY - box.top) * h) / box.height));
+      this.event(PLACE, ...this.where(e));
     }
   }
 
@@ -120,12 +140,15 @@ export class Input {
   blur() {
     this.down.clear();
     this.held = 0;
+    if (this.touch) return this.touch.blur();
     this.event(BLUR);
   }
 
   capture(on) {
     this.wanted = on;
     this.rest = [0, 0];
+    // Fingers need no mouse to be caught.
+    if (this.touch) return;
     if (on && !this.locked) this.ask();
     if (!on && this.locked) document.exitPointerLock();
     this.tell();
@@ -146,8 +169,7 @@ export class Input {
     if (this.locked || !this.wanted || !document.hasFocus()) return;
     // The browser took Escape for itself, the game shall know of it.
     this.left = performance.now();
-    this.event(KEY_DOWN, NAMED.Escape);
-    this.event(KEY_UP, NAMED.Escape);
+    this.escape();
   }
 
   tell() {

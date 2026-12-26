@@ -2,7 +2,7 @@
 
 import { launch, connect, CODES, letter } from "./common.mjs";
 
-export async function open({ program, profile, width, height, scale, flags, say }) {
+export async function open({ program, profile, width, height, scale, fingers, flags, say }) {
   const { process, address } = await launch(program ?? "google-chrome", [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, `--window-size=${width},${height}`, "--no-first-run", "--no-default-browser-check",
     "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio", "--disable-background-networking", "--disable-sync", ...flags, "about:blank",
@@ -15,7 +15,9 @@ export async function open({ program, profile, width, height, scale, flags, say 
   on("Target.attachedToTarget", (p) => ask("Log.enable", {}, p.sessionId).catch(() => {}));
   await Promise.all(["Runtime.enable", "Log.enable", "Page.enable"].map((m) => ask(m)));
   await ask("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });
-  await ask("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false });
+  await ask("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: fingers });
+  if (fingers) await ask("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
+  const down = new Map();
   const mouse = (type) => (x, y, button) => ask("Input.dispatchMouseEvent", { type, x, y, ...(button && { button, clickCount: 1 }) });
   const key = (type) => (name) => {
     const k = letter(name);
@@ -31,6 +33,14 @@ export async function open({ program, profile, width, height, scale, flags, say 
     move: mouse("mouseMoved"),
     press: mouse("mousePressed"),
     release: mouse("mouseReleased"),
+    /// All fingers that are down belong to every message.
+    async finger(id, x, y) {
+      const begins = !down.has(id);
+      if (x === undefined) down.delete(id);
+      else down.set(id, { id, x, y });
+      const type = x === undefined ? (down.size ? "touchMove" : "touchEnd") : begins ? "touchStart" : "touchMove";
+      await ask("Input.dispatchTouchEvent", { type, touchPoints: [...down.values()] });
+    },
     async close() {
       await ask("Browser.close").catch(() => {});
       await process.ended;

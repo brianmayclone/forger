@@ -7,6 +7,7 @@
 //
 // Deeds are lines with a time in seconds after the game runs, and
 //   shot NAME | key Escape | down w | up w | type TEXT | move X Y
+//   finger N X Y | lift N | tap X Y | button NAME      (with --touch)
 //   click X Y [right] | turn DX DY | js CODE | reload
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -16,7 +17,7 @@ import { tmpdir } from "node:os";
 const [folder, ...rest] = process.argv.slice(2);
 const option = (name, or) => rest.find((r) => r.startsWith(`--${name}=`))?.slice(name.length + 3) ?? or;
 const [width, height] = option("size", "1280x720").split("x").map(Number);
-const url = `${option("url", "http://127.0.0.1:8765/")}?lang=${option("lang", "de")}&args=${encodeURIComponent(option("args", ""))}${option("query", "")}`;
+const url = `${option("url", "http://127.0.0.1:8765/")}?lang=${option("lang", "de")}&args=${encodeURIComponent(option("args", ""))}${option("query", "")}${rest.includes("--touch") ? "&touch=1" : ""}`;
 const profile = mkdtempSync(join(tmpdir(), "forger-browser-"));
 const patience = Number(option("patience", 40));
 mkdirSync(folder, { recursive: true });
@@ -28,7 +29,7 @@ const say = (line) => {
 };
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const { open } = await import(`./web_play/${option("browser", "chrome")}.mjs`);
-const browser = await open({ program: option("program"), profile, width, height, scale: Number(option("scale", 1)), flags: option("flags", "").split(" ").filter(Boolean), say });
+const browser = await open({ program: option("program"), profile, width, height, scale: Number(option("scale", 1)), fingers: rest.includes("--touch"), flags: option("flags", "").split(" ").filter(Boolean), say });
 const shot = async (name) => writeFileSync(join(folder, `${name}.png`), Buffer.from(await browser.picture(), "base64"));
 const text = (id) => browser.run(`document.getElementById("${id}")?.textContent ?? ""`).catch(() => "");
 
@@ -70,6 +71,18 @@ const deeds = {
     await browser.press(...mouse, button);
     await sleep(60);
     await browser.release(...mouse, button);
+  },
+  finger: (n, x, y) => browser.finger(Number(n), Number(x), Number(y)),
+  lift: (n) => browser.finger(Number(n)),
+  async tap(x, y) {
+    await deeds.finger(9, x, y);
+    await sleep(60);
+    await deeds.lift(9);
+  },
+  async button(name) {
+    const at = await browser.run(`(() => { const b = document.querySelector("#touch button.${name}").getBoundingClientRect(); return b.width ? [b.x + b.width / 2, b.y + b.height / 2] : null; })()`);
+    if (!at) throw new Error(`no button ${name}`);
+    await deeds.tap(...at);
   },
   turn: (x, y) => move(mouse[0] + Number(x), mouse[1] + Number(y)),
   js: async (...code) => say(`js: ${JSON.stringify(await browser.run(code.join(" ")))}`),

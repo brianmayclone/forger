@@ -11,3 +11,30 @@ html, body { height: 100%; overflow: hidden; background: #14110f; color: #e9e2d8
 #words { max-width: 46ch; color: #b9afa2; }
 #again { font: inherit; color: #14110f; background: #f0a03c; border: 0; border-radius: 8px; padding: 10px 22px; cursor: pointer; }
 #details { max-width: 90vw; max-height: 30vh; overflow: auto; text-align: left; font-size: 12px; color: #b9afa2; }
+
+/* Playing with fingers, see touch.js. */
+.touch, .touch body { overscroll-behavior: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; position: fixed; inset: 0; width: 100%; }
+#touch { --edge: 12px; position: absolute; inset: 0; pointer-events: none; }
+#touch > div { position: absolute; display: flex; gap: 12px; }
+#touch button { pointer-events: auto; touch-action: none; display: grid; place-items: center; width: 52px; height: 52px; padding: 0; border: 1px solid #fff3; border-radius: 14px; background: #14181c80; color: #fff; font: 600 20px Inter, system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+#touch button.down, #touch button.on { background: #f0a03ccc; color: #14110f; }
+#touch svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+#touch .top { top: calc(var(--edge) + env(safe-area-inset-top)); right: calc(var(--edge) + env(safe-area-inset-right)); }
+#touch .top button { width: 46px; height: 46px; }
+#touch .extra { top: calc(var(--edge) + 58px + env(safe-area-inset-top)); right: calc(var(--edge) + env(safe-area-inset-right)); }
+#touch .extra:not(.open) { display: none; }
+#touch .hand { right: calc(var(--edge) + env(safe-area-inset-right)); bottom: calc(158px + env(safe-area-inset-bottom)); display: grid !important; grid-template-columns: repeat(3, auto); direction: rtl; align-items: end; }
+#touch .hand button { width: 58px; height: 58px; border-radius: 50%; }
+#touch .hand .jump { order: -4; }
+#touch .hand .sneak { order: -3; }
+#touch .hand .strike { order: -1; }
+#touch .hand .use { order: -2; }
+#touch .answers { left: 50%; top: calc(var(--edge) + env(safe-area-inset-top)); transform: translateX(-50%); gap: 8px; }
+#touch .answers button { width: 44px; height: 44px; }
+#touch .stick { left: calc(84px + env(safe-area-inset-left)); top: calc(100% - 148px - env(safe-area-inset-bottom)); width: 116px; height: 116px; margin: -58px; border: 2px solid #fff4; border-radius: 50%; background: #14181c4d; place-content: center; align-items: center; opacity: .7; }
+#touch .stick.near { opacity: 1; }
+#touch .stick.fast { border-color: #f0a03c; }
+#touch .stick i { width: 50px; height: 50px; border-radius: 50%; background: #fffc; }
+@media (max-height: 500px) { #touch .hand { grid-template-columns: repeat(4, auto); bottom: calc(142px + env(safe-area-inset-bottom)); } }
+/* Below 16 points iPhones zoom in. */
+#touch textarea { position: absolute; top: 0; left: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; font-size: 16px; resize: none; }

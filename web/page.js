@@ -4,6 +4,7 @@ import { Input } from "./input.js";
 import { Loader } from "./load.js";
 import { Store } from "./store.js";
 import { COUNT, NUMBERS, WIDTH, HEIGHT, REAL_WIDTH, REAL_HEIGHT } from "./threads.js";
+import { mobile } from "./touch.js";
 import { language, words } from "./words.js";
 
 // The same as in .cargo/config.toml, in pages of 64 KiB.
@@ -27,10 +28,18 @@ function say(text, button, details) {
 }
 $("again").onclick = () => location.reload();
 
-/// Size of the picture in its own points, whole numbers of those of the screen.
-function fit(control) {
+// With fingers: what the pages of the game need at least, in points of the
+// picture. A world is still fine on less than a full page.
+const NEEDS = { world: [500, 330], page: [560, 480], bag: [800, 670] };
+const fingers = mobile();
+document.documentElement.classList.toggle("touch", fingers);
+
+/// Size of the picture in its own points, on computers whole numbers of those
+/// of the screen.
+function fit(control, needs) {
   const wide = Math.max(1, Math.round(stage.clientWidth * devicePixelRatio)), high = Math.max(1, Math.round(stage.clientHeight * devicePixelRatio));
-  const k = Math.max(1, Math.round(devicePixelRatio));
+  let k = Math.max(1, Math.round(devicePixelRatio));
+  if (needs) k = Math.min(devicePixelRatio, wide / needs[0], high / needs[1]);
   control[REAL_WIDTH] = wide;
   control[REAL_HEIGHT] = high;
   Atomics.store(control, WIDTH, Math.max(1, Math.floor(wide / k)));
@@ -125,7 +134,8 @@ async function start() {
 
   const memory = new WebAssembly.Memory({ ...PAGES, shared: true });
   const control = new Int32Array(new SharedArrayBuffer(NUMBERS * 4));
-  fit(control);
+  let needs = fingers ? NEEDS.page : null;
+  fit(control, needs);
   const given = loader.files.filter((f) => f !== program).map(({ path, bytes, here }) => ({ path, bytes, here }));
   const args = ["forger", ...(query.get("args") ?? "").split(" ").filter(Boolean)];
   const variables = ["HOME=/home", "FORGER_DATA=/data", `FORGER_LANG=${language}`];
@@ -142,13 +152,14 @@ async function start() {
   });
   const game = make("forger");
   const canvas = $("picture").transferControlToOffscreen();
-  game.postMessage({ ...common, saved: saved.files, canvas, debug: query.has("debug"), time: query.get("time") }, [canvas]);
+  game.postMessage({ ...common, saved: saved.files, canvas, debug: query.has("debug"), time: query.get("time"), touch: fingers }, [canvas]);
 
-  new ResizeObserver(() => fit(control)).observe(stage);
-  const input = new Input(stage, (events) => game.postMessage(events), () => [control[WIDTH], control[HEIGHT]], $("hint"));
+  new ResizeObserver(() => fit(control, needs)).observe(stage);
+  const input = new Input(stage, (events) => game.postMessage(events), () => [control[WIDTH], control[HEIGHT]], $("hint"), fingers ? $("touch") : null);
   const over = (text, button, details) => {
     input.capture(false);
     [game, ...threads].forEach((w) => w.terminate());
+    $("touch").hidden = true;
     if (document.fullscreenElement) document.exitFullscreen();
     say(text, button, details);
   };
@@ -183,6 +194,11 @@ async function start() {
         $("hint").textContent = words.unsaved;
         $("hint").hidden = false;
       });
+    },
+    situation({ situation }) {
+      needs = situation & 2 ? NEEDS.bag : situation & 1 ? NEEDS.world : NEEDS.page;
+      fit(control, needs);
+      input.touch.situation(situation);
     },
     // For tests, see tools/web_play.mjs.
     shot({ shot, pixels, width, height }) {

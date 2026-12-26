@@ -2,6 +2,7 @@
 // are its threads.
 
 import { Files, wasi, Exit } from "./wasi.js";
+import { TAP, AWAY, PRESS, RELEASE } from "./events.js";
 import { graphics } from "./gl.js";
 import { Screen } from "./screen.js";
 import { spawner, serve, WIDTH, HEIGHT, REAL_WIDTH, REAL_HEIGHT } from "./threads.js";
@@ -54,7 +55,7 @@ function timed(all, clock) {
   }]));
 }
 
-function game({ module, memory, control, given, saved, args, variables, canvas, debug, time }) {
+function game({ module, memory, control, given, saved, args, variables, canvas, debug, time, touch }) {
   const files = new Files(given, saved);
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance", desynchronized: true });
   if (!gl) return postMessage({ failed: "no WebGL 2" });
@@ -127,8 +128,10 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
   }
   running = true;
   save();
-  let first = true;
-  const picture = () => {
+  let first = true, situation = -1;
+  const { forger_event: event, forger_tap: tap, forger_situation: asked } = program.exports;
+  if (touch) program.exports.forger_touch(1);
+  const step = () => {
     const from = performance.now(), before = clock.gl;
     try {
       if (!program.exports.forger_picture()) return end(new Exit(0));
@@ -139,11 +142,19 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     save();
     if (first) postMessage({ runs: true });
     first = false;
-    requestAnimationFrame(picture);
+    if (touch && situation !== (situation = asked())) postMessage({ situation });
+    return true;
   };
+  const picture = () => step() && requestAnimationFrame(picture);
   requestAnimationFrame(picture);
   onmessage = ({ data }) => {
-    if (running) for (const [kind, a = 0, b = 0, c = 0] of data) program.exports.forger_event(kind, a, b, c);
+    for (const [kind, a = 0, b = 0, c = 0] of data) {
+      if (!running) return;
+      if (kind === TAP) tap(a, b) || [PRESS, RELEASE].forEach((k) => event(k, 2, 0, 0));
+      // There are no pictures out of sight, but the world has to be saved.
+      else if (kind === AWAY) step();
+      else event(kind, a, b, c);
+    }
   };
 }
 

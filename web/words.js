@@ -8,6 +8,7 @@ const WORDS = {
     isolated: "The server of this page does not send the headers that Forger needs (COOP and COEP).",
     failed: "Forger has stopped because of an error.", network: "Not everything could be loaded. Is there a connection?",
     unsaved: "The browser did not save the world. Is there still room?",
+    touch: { menu: "Menu", bag: "Supplies", more: "More", jump: "Jump", sneak: "Walk quietly", strike: "Strike and dig", use: "Put down and use", map: "Map", diary: "Diary", helper: "Helper", toss: "Throw away", talk: "Talk", fly: "Fly", view: "Look from outside", whistle: "Whistle", uncouple: "Uncouple", close: "Close", write: "Keyboard" },
   },
   de: {
     loading: "Das Spiel wird geladen", starting: "Es geht los", closed: "Forger ist beendet. Deine Welten sind in diesem Browser gespeichert.",
@@ -17,6 +18,7 @@ const WORDS = {
     isolated: "Der Server dieser Seite sendet die Kopfzeilen nicht, die Forger braucht (COOP und COEP).",
     failed: "Forger wurde wegen eines Fehlers beendet.", network: "Es konnte nicht alles geladen werden. Besteht eine Verbindung?",
     unsaved: "Der Browser hat die Welt nicht gespeichert. Ist noch Platz?",
+    touch: { menu: "Menü", bag: "Vorräte", more: "Mehr", jump: "Springen", sneak: "Schleichen", strike: "Schlagen und graben", use: "Absetzen und benutzen", map: "Karte", diary: "Tagebuch", helper: "Helfer", toss: "Wegwerfen", talk: "Sprechen", fly: "Fliegen", view: "Von außen sehen", whistle: "Pfeifen", uncouple: "Abkuppeln", close: "Schließen", write: "Tastatur" },
   },
   fr: {
     loading: "Chargement du jeu", starting: "C’est parti", closed: "Forger est fermé. Tes mondes sont enregistrés dans ce navigateur.",
@@ -26,6 +28,7 @@ const WORDS = {
     isolated: "Le serveur de cette page n’envoie pas les en-têtes nécessaires à Forger (COOP et COEP).",
     failed: "Forger s’est arrêté à cause d’une erreur.", network: "Tout n’a pas pu être chargé. Y a-t-il une connexion ?",
     unsaved: "Le navigateur n’a pas enregistré le monde. Reste-t-il de la place ?",
+    touch: { menu: "Menu", bag: "Provisions", more: "Plus", jump: "Sauter", sneak: "Marcher doucement", strike: "Frapper et creuser", use: "Poser et utiliser", map: "Carte", diary: "Journal", helper: "Aide", toss: "Jeter", talk: "Parler", fly: "Voler", view: "Vue extérieure", whistle: "Sifflet", uncouple: "Dételer", close: "Fermer", write: "Clavier" },
   },
   it: {
     loading: "Caricamento del gioco", starting: "Si parte", closed: "Forger è chiuso. I tuoi mondi sono salvati in questo browser.",
@@ -35,6 +38,7 @@ const WORDS = {
     isolated: "Il server di questa pagina non invia le intestazioni necessarie a Forger (COOP e COEP).",
     failed: "Forger si è fermato per un errore.", network: "Non è stato possibile caricare tutto. C’è una connessione?",
     unsaved: "Il browser non ha salvato il mondo. C’è ancora spazio?",
+    touch: { menu: "Menu", bag: "Scorte", more: "Altro", jump: "Salta", sneak: "Cammina piano", strike: "Colpisci e scava", use: "Posa e usa", map: "Mappa", diary: "Diario", helper: "Aiutante", toss: "Getta", talk: "Parla", fly: "Vola", view: "Vista esterna", whistle: "Fischio", uncouple: "Sgancia", close: "Chiudi", write: "Tastiera" },
   },
 };
 

@@ -17,4 +17,8 @@ rustflags = [
     "-C", "link-arg=-zstack-size=8388608",
     "-C", "link-arg=--export=forger_event",
     "-C", "link-arg=--export=forger_picture",
+    # From apps/forger/src/touch.rs.
+    "-C", "link-arg=--export=forger_touch",
+    "-C", "link-arg=--export=forger_situation",
+    "-C", "link-arg=--export=forger_tap",
 ]

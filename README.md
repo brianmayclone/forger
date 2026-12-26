@@ -65,6 +65,19 @@ install a newer one by hand once.
 The last number of the version rises with every build: 0.5.13 comes after
 0.5.0-build.12, the last one with the old kind of name.
 
+## In a browser
+
+The game also runs in browsers, without installing anything. It needs WebGL 2
+and shared memory. Playing with others is not possible there. With the first
+start it loads about 30 MB, on phones about 11 MB, and later only what is new.
+
+Phones get a stick, buttons and the rest by touching the picture. The menu of
+the browser can put the game on the home screen.
+
+Worlds stay in the browser. The list of worlds saves them as a file and loads
+them again; the file has the same folders as `.forger`. Browsers may delete
+what a page has stored, so save worlds you care about.
+
 ## Controls
 
 | Key | |

@@ -4,6 +4,7 @@
 import { Files, wasi, Exit } from "./wasi.js";
 import { TAP, SCROLL, AWAY, PRESS, RELEASE } from "./events.js";
 import { graphics } from "./gl.js";
+import { Pace } from "./pace.js";
 import { Screen } from "./screen.js";
 import { spawner, serve, WIDTH, HEIGHT, REAL_WIDTH, REAL_HEIGHT } from "./threads.js";
 
@@ -55,7 +56,7 @@ function timed(all, clock) {
   }]));
 }
 
-function game({ module, memory, control, given, saved, args, variables, canvas, debug, time, touch }) {
+function game({ module, memory, control, given, saved, args, variables, canvas, debug, time, touch, level }) {
   const files = new Files(given, saved);
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance", desynchronized: true });
   if (!gl) return postMessage({ failed: "no WebGL 2" });
@@ -145,9 +146,17 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     if (situation !== (situation = asked())) postMessage({ situation });
     return true;
   };
-  const picture = () => step() && requestAnimationFrame(picture);
+  const pace = touch && new Pace(level, (level) => {
+    program.exports.forger_detail(level);
+    postMessage({ level });
+  });
+  const picture = (now) => {
+    const wanted = pace ? pace.due(now, situation, program.exports.forger_pace()) : true;
+    return (!wanted || step()) && requestAnimationFrame(picture);
+  };
   requestAnimationFrame(picture);
   onmessage = ({ data }) => {
+    pace?.moved();
     for (const [kind, a = 0, b = 0, c = 0] of data) {
       if (!running) return;
       if (kind === TAP) tap(a, b) || (c && [PRESS, RELEASE].forEach((k) => event(k, c, 0, 0)));

@@ -33,6 +33,8 @@ $("again").onclick = () => location.reload();
 // picture. A world is still fine on less than a full page.
 const NEEDS = { world: [500, 330], page: [560, 480], bag: [800, 670] };
 const fingers = mobile();
+// How much detail this phone could show the last time.
+const LEVEL = "forger-detail";
 document.documentElement.classList.toggle("touch", fingers);
 
 /// Size of the picture in its own points, on computers whole numbers of those
@@ -45,6 +47,7 @@ function fit(control, needs) {
   control[REAL_HEIGHT] = high;
   Atomics.store(control, WIDTH, Math.max(1, Math.floor(wide / k)));
   Atomics.store(control, HEIGHT, Math.max(1, Math.floor(high / k)));
+  $("touch").style.setProperty("--point", `${k / devicePixelRatio}px`);
 }
 
 class Sound {
@@ -154,7 +157,7 @@ async function start() {
   });
   const game = make("forger");
   const canvas = $("picture").transferControlToOffscreen();
-  game.postMessage({ ...common, saved: saved.files, canvas, debug: query.has("debug"), time: query.get("time"), touch: fingers }, [canvas]);
+  game.postMessage({ ...common, saved: saved.files, canvas, debug: query.has("debug"), time: query.get("time"), touch: fingers, level: localStorage.getItem(LEVEL) }, [canvas]);
 
   new ResizeObserver(() => fit(control, needs)).observe(stage);
   const input = new Input(stage, (events) => game.postMessage(events), () => [control[WIDTH], control[HEIGHT]], $("hint"), fingers ? $("touch") : null);
@@ -234,6 +237,10 @@ async function start() {
       needs = situation & 2048 ? NEEDS.bag : (situation & 9) === 1 ? NEEDS.world : NEEDS.page;
       fit(control, needs);
       input.touch.situation(situation);
+    },
+    level({ level }) {
+      console.log(`forger: detail ${level}`);
+      localStorage.setItem(LEVEL, level);
     },
     // For tests, see tools/web_play.mjs.
     shot({ shot, pixels, width, height }) {

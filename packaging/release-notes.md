@@ -1,10 +1,10 @@
 | System | File |
 |---|---|
-| Windows x64 | `forger-…-windows-x64-setup.exe` |
-| Windows on ARM | `forger-…-windows-arm64-setup.exe` |
-| Debian, Ubuntu | `forger-…-linux-x64.deb` |
-| Other Linux | `forger-…-linux-x64.tar.gz` |
-| macOS, Apple Silicon | `forger-…-macos-arm64.dmg` |
+| Windows x64 | `forger-windows-x64-setup.exe` |
+| Windows on ARM | `forger-windows-arm64-setup.exe` |
+| Debian, Ubuntu | `forger-linux-x64.deb` |
+| Other Linux | `forger-linux-x64.tar.gz` |
+| macOS, Apple Silicon | `forger-macos-arm64.dmg` |
 
 The files that end in `-update.tar.gz`, `update.txt` and `update.sig` are for
 the game itself.

@@ -39,10 +39,10 @@ Get the newest version from the
 
 | System | File |
 |---|---|
-| **Windows** x64 or ARM64 | `forger-…-setup.exe`, for the current user, no administrator needed |
-| **Debian, Ubuntu** | `forger-…-linux-x64.deb` |
-| **Other Linux** | `forger-…-linux-x64.tar.gz`, start `forger` in it |
-| **macOS**, Apple Silicon | `forger-…-macos-arm64.dmg` |
+| **Windows** x64 or ARM64 | `forger-windows-…-setup.exe`, for the current user, no administrator needed |
+| **Debian, Ubuntu** | `forger-linux-x64.deb` |
+| **Other Linux** | `forger-linux-x64.tar.gz`, start `forger` in it |
+| **macOS**, Apple Silicon | `forger-macos-arm64.dmg` |
 
 You need a graphics card with OpenGL 3.3.
 
@@ -61,6 +61,9 @@ sends nothing about you, takes only signed versions, and goes back to the
 installed one if a new one does not start. You can turn this off under
 Settings, Game. Versions up to 0.5.0-build.8 cannot do it yet, so please
 install a newer one by hand once.
+
+The last number of the version rises with every build: 0.5.13 comes after
+0.5.0-build.12, the last one with the old kind of name.
 
 ## Controls
 

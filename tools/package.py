@@ -21,7 +21,8 @@ except ImportError:  # Python before 3.11
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 ICONS = ROOT / "anyos" / "assets" / "platform-icons" / "forger"
-VERSION = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
+# A release has its number from FORGER_TAG, see tools/build.py.
+VERSION = os.environ.get("FORGER_TAG", "").removeprefix("v") or tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
 
 PACKAGING = ROOT / "packaging"
 
@@ -166,7 +167,8 @@ def main():
     target = sys.argv[1]
     arch = {"x86_64": "x64", "aarch64": "arm64"}[target.split("-")[0]]
     system, pack = next(v for k, v in {"windows": ("windows", windows), "linux": ("linux", linux), "darwin": ("macos", mac)}.items() if k in target)
-    name = f"forger-{VERSION}-{system}-{arch}"
+    # Without the version, so links to the newest release stay the same.
+    name = f"forger-{system}-{arch}"
     DIST.mkdir(exist_ok=True)
     for old in DIST.glob(f"{name}*"):
         shutil.rmtree(old) if old.is_dir() else old.unlink()

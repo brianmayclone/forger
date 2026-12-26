@@ -4,7 +4,7 @@
     tools/build.py x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm
 
 Like `cargo build --release`, but the paths of this computer stay out of it.
-FORGER_TAG is the name of the release, such as v0.5.0-build.9. Only programs
+FORGER_TAG is the name of the release, such as v0.5.13. Only programs
 with a name look for newer ones.
 """
 import os

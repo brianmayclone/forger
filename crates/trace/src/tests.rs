@@ -138,3 +138,27 @@ fn a_blue_light_shines_past_a_wall_only_where_it_can() {
     }
     assert!(point(&out, w, 20, 32)[2] < 0.05);
 }
+
+#[test]
+fn a_hoop_shines_to_all_sides() {
+    if std::env::var_os("FORGER_RT").is_none() {
+        return;
+    }
+    let mut t = Tracer::open(true).unwrap();
+    t.put(1, &square([-20.0, 0.0, -20.0], [40.0, 0.0, 0.0], [0.0, 0.0, 40.0], [0.0, 1.0, 0.0], 0)).unwrap();
+    // A post in the middle, where a single light would be stuck.
+    t.put(2, &square([-0.5, 1.5, -0.5], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, 1.0, 0.0], 0)).unwrap();
+    let mut view = View { eye: [0.0, 10.0, 0.0], right: [1.0, 0.0, 0.0], up: [0.0, 0.0, -1.0], ahead: [0.0, -1.0, 0.0], tan: 1.0, aspect: 1.0, sun: [0.0, 1.0, 0.0], ..View::default() };
+    view.glows[0] = [[0.0, 1.0, 0.0, 0.2], [2.0, 0.5, 3.0, 4.0]];
+    let (w, h) = (64usize, 64usize);
+    let mut out = Vec::new();
+    for _ in 0..48 {
+        out = t.picture(&view, w as u32, h as u32).unwrap().to_vec();
+    }
+    // Four blocks from the middle is 13 points.
+    let sides = [(45, 32), (19, 32), (32, 45), (32, 19)].map(|(x, y)| point(&out, w, x, y)[2]);
+    let far = point(&out, w, 62, 62)[2];
+    eprintln!("hoop {sides:?}, far {far}");
+    let (low, high) = sides.iter().fold((9.0f32, 0.0f32), |(l, h), s| (l.min(*s), h.max(*s)));
+    assert!(low > 1.5 && high < low * 1.25 && far < low * 0.35);
+}

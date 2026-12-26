@@ -38,8 +38,9 @@ pub struct View {
     pub ground: [f32; 2],
     /// Places and strengths of the nearest flames, 0 for none.
     pub lamps: [[f32; 4]; 8],
-    /// Wide lights with a colour: place and radius, then what they give. The
-    /// first with radius 0 ends the list.
+    /// Wide lights with a colour: place and radius, then what they give and
+    /// the size of a hoop of eight, 0 for a single one. The first with radius
+    /// 0 ends the list.
     pub glows: [[[f32; 4]; 2]; 4],
 }
 

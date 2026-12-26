@@ -30,7 +30,8 @@ struct Glow {
     place: vec3<f32>,
     radius: f32,
     colour: vec3<f32>,
-    unused: f32,
+    // 0 for a ball, else how far eight of them are from the middle.
+    hoop: f32,
 }
 
 struct Triangle {
@@ -235,20 +236,54 @@ fn lamps(place: vec3<f32>, n: vec3<f32>) -> Lamp {
     return Lamp(sum, select(0.0, 1.0, free));
 }
 
-// What the coloured lights give, with what stands in between. Each is a ball,
-// so a ray goes to any point in it.
+// What a coloured light gives from a point of it, with nothing in between.
+fn gleam(way: vec3<f32>, n: vec3<f32>) -> f32 {
+    let far = dot(way, way);
+    return max(dot(n, way) * inverseSqrt(far + 0.0001), 0.0) * clamp(1.0 - far * 0.0016, 0.0, 1.0) / (1.0 + far * 0.12);
+}
+
+// Windows of a hoop, even all around.
+const WINDOWS: u32 = 8u;
+
+fn window(glow: Glow, i: u32) -> vec3<f32> {
+    let turn = (f32(i) + 0.5) * 6.2831853 / f32(WINDOWS);
+    return glow.place + vec3<f32>(cos(turn), 0.0, sin(turn)) * glow.hoop;
+}
+
+// What the coloured lights give, with what stands in between. Each is a ball
+// or a hoop of them, so a ray goes to any point in it.
 fn glows(place: vec3<f32>, n: vec3<f32>) -> vec3<f32> {
     var sum = vec3<f32>(0.0);
     for (var i = 0u; i < u32(frame.ground.w); i++) {
         let glow = frame.glows[i];
+        var middle = glow.place;
+        // Of a hoop one window, those that give more light more often.
+        var many = 1.0;
+        if glow.hoop > 0.0 {
+            var each: array<f32, WINDOWS>;
+            var all = 0.0;
+            for (var k = 0u; k < WINDOWS; k++) {
+                each[k] = gleam(window(glow, k) - place, n) + 0.0001;
+                all += each[k];
+            }
+            var left = random() * all;
+            var chosen = 0u;
+            for (var k = 0u; k < WINDOWS; k++) {
+                chosen = k;
+                left -= each[k];
+                if left <= 0.0 {
+                    break;
+                }
+            }
+            middle = window(glow, chosen);
+            many = all / each[chosen];
+        }
         let up = random() * 2.0 - 1.0;
         let turn = random() * 6.2831853;
         let flat = sqrt(1.0 - up * up);
-        let point = glow.place + vec3<f32>(flat * cos(turn), up, flat * sin(turn)) * glow.radius * pow(random(), 0.3333);
-        let way = point - place;
-        let far = dot(way, way);
-        let long = sqrt(far) + 0.001;
-        let part = max(dot(n, way) / long, 0.0) * clamp(1.0 - far * 0.0016, 0.0, 1.0) / (1.0 + far * 0.12);
+        let way = middle + vec3<f32>(flat * cos(turn), up, flat * sin(turn)) * glow.radius * pow(random(), 0.3333) - place;
+        let long = length(way) + 0.001;
+        let part = min(gleam(way, n) * many, 4.0);
         if part > 0.0005 && blocked(place, way / long, max(long - 0.05, 0.01)) == 0.0 {
             sum += glow.colour * part;
         }

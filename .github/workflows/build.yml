@@ -56,11 +56,14 @@ jobs:
           echo "$MINGW_SHA256  mingw.tar.xz" | sha256sum -c
           tar xf mingw.tar.xz -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/$MINGW/bin" >> "$GITHUB_PATH"
-          rustup target add x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm
+          rustup target add x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm wasm32-wasip1-threads
       - run: python3 tools/fetch_anyos.py
       - run: python3 tools/data.py
       - run: python3 tools/build.py $TARGETS
       - run: for target in $TARGETS; do python3 tools/package.py $target; done
+      # For browsers: the start page for the website and the large files, which
+      # GitHub Pages offers.
+      - run: python3 tools/web.py --files https://brianmayclone.github.io/forger/ --pack
       - run: cp anyos/COMMIT dist/ANYOS-COMMIT.txt
       - uses: actions/upload-artifact@v7
         with:
@@ -69,6 +72,7 @@ jobs:
             dist/*.exe
             dist/*.deb
             dist/*.tar.gz
+            dist/forger-play.zip
             dist/ANYOS-COMMIT.txt
           compression-level: 0
           retention-days: 7
@@ -125,9 +129,33 @@ jobs:
           tag=$FORGER_TAG
           cd files
           commit=$(cat ANYOS-COMMIT.txt); rm ANYOS-COMMIT.txt
-          test "$(ls | wc -l)" = 8
+          test "$(ls | wc -l)" = 10
           sha256sum * > SHA256SUMS.txt
           # Without a signature nobody would get this version by itself.
           printf '%s\n' "$UPDATE_KEY" | python3 ../tools/sign_update.py "$tag"
           sed "s/@COMMIT@/$commit/g" ../packaging/release-notes.md > ../notes.md
           gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Forger ${tag#v}" --notes-file ../notes.md *
+
+  # The files of the version for browsers. Does nothing before GitHub Pages is
+  # switched on for the repository.
+  pages:
+    needs: release
+    if: github.event.repository.has_pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: { contents: read, pages: write, id-token: write }
+    environment: github-pages
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Files of the newest versions
+        run: |
+          for tag in $(gh release list --limit 6 --json tagName --jq '.[].tagName'); do
+            gh release download "$tag" -p forger-web-files.tar.gz -O "$tag.tar.gz" || rm -f "$tag.tar.gz"
+          done
+          test -s "$FORGER_TAG.tar.gz"
+          python3 tools/pages.py pages v*.tar.gz
+      - uses: actions/upload-pages-artifact@v5
+        with: { path: pages, include-hidden-files: true }
+      - uses: actions/deploy-pages@v5

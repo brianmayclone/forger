@@ -48,6 +48,9 @@ export function mobile() {
 
 const letter = (c) => [NAMED[c] ?? c.codePointAt(0), NAMED[c] && c !== " " ? 0 : c.codePointAt(0)];
 
+/// Nothing to read or to write is in the way.
+const playing = (s) => s & WORLD && !(s & (BAG | WRITES | READS));
+
 export class Touch {
   /// `place` turns a position on the page into one of the picture.
   constructor(root, stage, event, place) {
@@ -82,13 +85,12 @@ export class Touch {
       return b;
     };
     const tap = (c) => () => this.key(c);
-    const playing = (s) => s & WORLD && !(s & (BAG | WRITES));
     button(this.top, "write", (s) => s & WRITES, null, () => this.text.focus());
     button(this.top, "close", (s) => s & WORLD && s & (BAG | READS), null, () => this.key(this.state & BAG ? "e" : "Escape"));
     button(this.top, "bag", playing, tap("e"));
     this.unfold = button(this.top, "more", playing, () => this.fold(!this.extra.classList.contains("open")));
     // On release, or the same finger would touch the menu below.
-    button(this.top, "menu", (s) => playing(s) && !(s & READS), null, tap("Escape"));
+    button(this.top, "menu", playing, null, tap("Escape"));
     const extra = (name, shown, c) => button(this.extra, name, (s) => playing(s) && shown(s), () => {
       this.fold(false);
       this.key(c);
@@ -174,11 +176,12 @@ export class Touch {
     this.state = state;
     this.root.hidden = false;
     for (const [b, shown] of this.buttons) b.hidden = !shown(state);
-    const free = state & WORLD && !(state & (BAG | WRITES));
+    const free = playing(state);
     this.stick.hidden = !free;
+    this.root.classList.toggle("drives", !!(state & ENGINE));
     if (!free) this.fold(false);
     // The world wants a click before it takes the mouse for looking around.
-    if (free && !(state & CAPTURED)) {
+    if (state & WORLD && !(state & (BAG | WRITES | CAPTURED))) {
       this.letGo();
       this.event(PRESS, 1);
       this.event(RELEASE, 1);

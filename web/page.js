@@ -196,7 +196,7 @@ async function start() {
       });
     },
     situation({ situation }) {
-      needs = situation & 2 ? NEEDS.bag : situation & 1 ? NEEDS.world : NEEDS.page;
+      needs = situation & 2 ? NEEDS.bag : (situation & 9) === 1 ? NEEDS.world : NEEDS.page;
       fit(control, needs);
       input.touch.situation(situation);
     },

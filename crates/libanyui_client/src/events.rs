@@ -97,26 +97,41 @@ pub fn run_once() -> bool {
     open
 }
 
+/// Takes what has happened and does the work that is due. False at the end.
+fn turn(wait: Duration) -> bool {
+    window::pump(wait);
+    if !hand_out() {
+        window::shut();
+        return false;
+    }
+    let timer = TIMER.with(|t| t.borrow_mut().take_if(|t| t.due <= Instant::now()));
+    if let Some(mut timer) = timer {
+        (timer.work)();
+        // A late timer does not catch up.
+        timer.due = (timer.due + timer.every).max(Instant::now());
+        TIMER.with(|t| {
+            t.borrow_mut().get_or_insert(timer);
+        });
+        crate::canvas::show();
+    }
+    true
+}
+
+#[cfg(not(target_family = "wasm"))]
 pub fn run() {
     loop {
         let due = TIMER.with(|t| t.borrow().as_ref().map(|t| t.due));
         let wait = due.map_or(Duration::from_millis(16), |d| d.saturating_duration_since(Instant::now()));
-        window::pump(wait);
-        if !hand_out() {
-            window::shut();
+        if !turn(wait) {
             return;
         }
-        let timer = TIMER.with(|t| t.borrow_mut().take_if(|t| t.due <= Instant::now()));
-        if let Some(mut timer) = timer {
-            (timer.work)();
-            // A late timer does not catch up.
-            timer.due = (timer.due + timer.every).max(Instant::now());
-            TIMER.with(|t| {
-                t.borrow_mut().get_or_insert(timer);
-            });
-            crate::canvas::show();
-        }
     }
+}
+
+/// A browser calls for every picture and wants an answer soon.
+#[cfg(target_family = "wasm")]
+pub fn run() {
+    window::each_picture(|| turn(Duration::ZERO));
 }
 
 pub fn quit() {

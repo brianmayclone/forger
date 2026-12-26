@@ -1,0 +1,13 @@
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: #14110f; color: #e9e2d8; font: 16px/1.5 Inter, system-ui, sans-serif; }
+[hidden] { display: none !important; }
+#stage, #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; outline: none; }
+#stage canvas { user-select: none; -webkit-user-select: none; touch-action: none; }
+#hint { position: absolute; left: 50%; bottom: 18%; transform: translateX(-50%); padding: 8px 18px; border-radius: 8px; background: #000a; pointer-events: none; }
+#card { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 16px; padding: 24px; text-align: center; background: #14110f; }
+#card h1 { font-size: 34px; letter-spacing: .02em; }
+#bar { width: min(280px, 70vw); height: 6px; border-radius: 3px; background: #0008; overflow: hidden; }
+#bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(#ffc45a, #f0802a); transition: width .15s; }
+#words { max-width: 46ch; color: #b9afa2; }
+#again { font: inherit; color: #14110f; background: #f0a03c; border: 0; border-radius: 8px; padding: 10px 22px; cursor: pointer; }
+#details { max-width: 90vw; max-height: 30vh; overflow: auto; text-align: left; font-size: 12px; color: #b9afa2; }

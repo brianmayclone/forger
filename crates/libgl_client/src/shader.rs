@@ -1,4 +1,5 @@
-//! Shaders: the game writes GLSL ES 1.00, OpenGL 3.3 wants GLSL 3.30.
+//! Shaders: the game writes GLSL ES 1.00, OpenGL 3.3 wants GLSL 3.30 and
+//! browsers want GLSL ES 3.00.
 
 use std::ffi::{c_char, CString};
 
@@ -24,9 +25,14 @@ fn word(name: &str, vertex: bool) -> String {
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
+const HEAD: &str = "#version 330 core\n";
+#[cfg(target_family = "wasm")]
+const HEAD: &str = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler2DArray;\n";
+
 /// Changes the words and leaves everything between them.
 fn translate(source: &str, vertex: bool) -> String {
-    let mut out = String::from("#version 330 core\n");
+    let mut out = String::from(HEAD);
     if !vertex {
         out += "out vec4 forgerColor;\n";
     }

@@ -64,6 +64,14 @@ macro_rules! entry {
     ($main:path) => {
         extern crate alloc;
 
+        /// The name that the start code of WASI looks for.
+        #[cfg(target_family = "wasm")]
+        #[export_name = "__main_void"]
+        pub extern "C" fn __start() -> i32 {
+            $crate::start($main)
+        }
+
+        #[cfg(not(target_family = "wasm"))]
         #[export_name = "main"]
         pub extern "C" fn __start(_count: i32, _args: *const *const u8) -> i32 {
             $crate::start($main)

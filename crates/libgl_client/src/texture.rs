@@ -46,7 +46,8 @@ fn reads_bc7() -> bool {
     }
     KNOWN.get().unwrap_or_else(|| {
         let gl = gl();
-        let version = gl.number(0x821B) * 10 + gl.number(0x821C);
+        // WebGL has no such number, only the extension counts there.
+        let version = if cfg!(target_family = "wasm") { 0 } else { gl.number(0x821B) * 10 + gl.number(0x821C) };
         let reads = std::env::var_os("FORGER_NO_BC7").is_none()
             && (version >= 42 || gl.has_extension("GL_ARB_texture_compression_bptc") || gl.has_extension("GL_EXT_texture_compression_bptc"));
         if !reads {
@@ -55,6 +56,11 @@ fn reads_bc7() -> bool {
         KNOWN.set(Some(reads));
         reads
     })
+}
+
+/// Every OpenGL reads BC5, some browsers do not.
+fn reads_bc5() -> bool {
+    !cfg!(target_family = "wasm") || gl().has_extension("GL_EXT_texture_compression_rgtc")
 }
 
 /// BC7 is always there, if need be this crate unpacks it. The rest belongs
@@ -77,22 +83,31 @@ fn bytes([w, h, layers]: [i32; 3], format: GLenum) -> Option<usize> {
     Some(along(w)? * along(h)? * usize::try_from(layers).ok().filter(|l| *l > 0)? * each)
 }
 
-fn unpacks(format: GLenum) -> bool {
-    format == GL_COMPRESSED_RGBA_BPTC_UNORM_EXT && !reads_bc7()
+const RG: GLenum = 0x8227;
+const RG8: i32 = 0x822B;
+type Unpack = fn(&[u8], usize, usize) -> Vec<u8>;
+
+/// How to unpack a format that the driver does not read, and what comes out.
+fn unpacks(format: GLenum) -> Option<(Unpack, i32, GLenum)> {
+    match format {
+        GL_COMPRESSED_RGBA_BPTC_UNORM_EXT if !reads_bc7() => Some((blocks::unpack, forger_platform::gl::RGBA8 as i32, GL_RGBA)),
+        GL_COMPRESSED_RED_GREEN_RGTC2_EXT if !reads_bc5() => Some((blocks::unpack_slopes, RG8, RG)),
+        _ => None,
+    }
 }
 
 /// A level of the bound array, layer after layer. Without data it is empty.
 pub fn tex_array_image(level: i32, format: GLenum, size: [i32; 3], data: Option<&[u8]>) {
     let Some(all) = bytes(size, format).filter(|n| data.is_none_or(|d| d.len() == *n)) else { return };
     let [w, h, layers] = size;
-    let plain = |data: Option<&[u8]>| {
+    let plain = |data: Option<&[u8]>, internal: i32, format: GLenum| {
         let data = data.map_or(null(), |d| d.as_ptr());
-        gl().tex_image_3d(GL_TEXTURE_2D_ARRAY, level, forger_platform::gl::RGBA8 as i32, w, h, layers, 0, GL_RGBA, GL_UNSIGNED_BYTE, data.cast());
+        gl().tex_image_3d(GL_TEXTURE_2D_ARRAY, level, internal, w, h, layers, 0, format, GL_UNSIGNED_BYTE, data.cast());
     };
     if format == GL_RGBA {
-        plain(data);
-    } else if unpacks(format) {
-        plain(data.map(|d| blocks::unpack(d, w as usize, h as usize)).as_deref());
+        plain(data, forger_platform::gl::RGBA8 as i32, GL_RGBA);
+    } else if let Some((unpack, internal, format)) = unpacks(format) {
+        plain(data.map(|d| unpack(d, w as usize, h as usize)).as_deref(), internal, format);
     } else {
         let data = data.map_or(null(), |d| d.as_ptr());
         gl().compressed_tex_image_3d(GL_TEXTURE_2D_ARRAY, level, format, w, h, layers, 0, all as i32, data.cast());
@@ -105,13 +120,13 @@ pub fn tex_array_sub_image(level: i32, [x, y, layer]: [i32; 3], size: [i32; 3], 
         return;
     }
     let [w, h, layers] = size;
-    let plain = |data: &[u8]| {
-        gl().tex_sub_image_3d(GL_TEXTURE_2D_ARRAY, level, x, y, layer, w, h, layers, GL_RGBA, GL_UNSIGNED_BYTE, data.as_ptr().cast());
+    let plain = |data: &[u8], format: GLenum| {
+        gl().tex_sub_image_3d(GL_TEXTURE_2D_ARRAY, level, x, y, layer, w, h, layers, format, GL_UNSIGNED_BYTE, data.as_ptr().cast());
     };
     if format == GL_RGBA {
-        plain(data);
-    } else if unpacks(format) {
-        plain(&blocks::unpack(data, w as usize, h as usize));
+        plain(data, format);
+    } else if let Some((unpack, _, format)) = unpacks(format) {
+        plain(&unpack(data, w as usize, h as usize), format);
     } else {
         gl().compressed_tex_sub_image_3d(GL_TEXTURE_2D_ARRAY, level, x, y, layer, w, h, layers, format, data.len() as i32, data.as_ptr().cast());
     }

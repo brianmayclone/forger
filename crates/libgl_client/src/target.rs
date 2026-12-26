@@ -74,6 +74,7 @@ pub fn swap_buffers() -> *const u32 {
         let gl = gl();
         s.pixels.resize((s.width * s.height) as usize, 0);
         gl.bind_framebuffer(raw::READ_FRAMEBUFFER, s.framebuffer);
+        // In a browser this is the picture before, see `web/gl.js`.
         gl.read_pixels(0, 0, s.width as i32, s.height as i32, raw::BGRA, raw::PACKED, s.pixels.as_mut_ptr().cast());
         s.pixels.iter_mut().for_each(|p| *p |= 0xFF00_0000);
         gl.bind_framebuffer(raw::READ_FRAMEBUFFER, real(BOUND.get(), s.framebuffer));

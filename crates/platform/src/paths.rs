@@ -41,7 +41,12 @@ pub fn real(path: &str) -> PathBuf {
 
 /// Two letters of the language of the user.
 pub fn language() -> String {
-    let set = std::env::var("FORGER_LANG").ok().or_else(sys_locale::get_locale).unwrap_or_default();
+    // The page of the browser version sets the variable.
+    #[cfg(target_family = "wasm")]
+    let system = || None;
+    #[cfg(not(target_family = "wasm"))]
+    let system = sys_locale::get_locale;
+    let set = std::env::var("FORGER_LANG").ok().or_else(system).unwrap_or_default();
     let short: String = set.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
     if short.len() == 2 { short.to_lowercase() } else { "en".into() }
 }

@@ -14,7 +14,7 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::time::Instant;
 
-use crate::window::{key_named, Event};
+use crate::input::{key_named, Event};
 
 pub enum Deed {
     Input(Event),

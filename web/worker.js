@@ -1,0 +1,111 @@
+// The game runs in a worker, because it may wait there. The other workers
+// are its threads.
+
+import { Files, wasi, Exit } from "./wasi.js";
+import { graphics } from "./gl.js";
+import { Screen } from "./screen.js";
+import { spawner, serve, WIDTH, HEIGHT, REAL_WIDTH, REAL_HEIGHT } from "./threads.js";
+
+/// The game has set everything up and waits for pictures.
+class Runs extends Error {}
+
+const missing = (name) => () => {
+  throw new Error(`threads do not ${name}`);
+};
+
+function thread({ module, memory, control, given, args, variables, place }) {
+  const files = new Files(given);
+  serve(control, place, (number, start) => {
+    const only = (kind) => Object.fromEntries(WebAssembly.Module.imports(module).filter((i) => i.module === kind).map((i) => [i.name, missing(i.name)]));
+    const program = new WebAssembly.Instance(module, {
+      env: { memory },
+      wasi: { "thread-spawn": spawner(control) },
+      wasi_snapshot_preview1: wasi({ memory, files, args, variables, thread: number }),
+      forger: only("forger"),
+      gl: only("gl"),
+    });
+    try {
+      program.exports.wasi_thread_start(number, start);
+    } catch (why) {
+      if (!(why instanceof Exit)) postMessage({ failed: String(why?.stack ?? why) });
+    }
+  });
+}
+
+function game({ module, memory, control, given, saved, args, variables, canvas }) {
+  const files = new Files(given, saved);
+  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance", desynchronized: true });
+  if (!gl) return postMessage({ failed: "no WebGL 2" });
+  const screen = new Screen(gl, canvas);
+  let running = false;
+  const save = () => {
+    const changes = files.changes();
+    if (changes.length) postMessage({ changes }, changes.map(([, b]) => b?.buffer).filter(Boolean));
+  };
+  const points = (at, w, h) => new Uint8Array(memory.buffer, at, w * h * 4);
+  const program = new WebAssembly.Instance(module, {
+    env: { memory },
+    wasi: { "thread-spawn": spawner(control) },
+    wasi_snapshot_preview1: wasi({ memory, files, args, variables }),
+    gl: graphics(gl, memory),
+    forger: {
+      size(out) {
+        new Uint32Array(memory.buffer, out, 2).set([Atomics.load(control, WIDTH), Atomics.load(control, HEIGHT)]);
+      },
+      capture: (on) => postMessage({ capture: !!on }),
+      show(at, w, h) {
+        if (running) {
+          screen.resize(control[REAL_WIDTH], control[REAL_HEIGHT]);
+          return screen.show(points(at, w, h), w, h);
+        }
+        // Nothing drawn here is seen before the game lets go of this worker.
+        const copy = points(at, w, h).slice();
+        postMessage({ picture: copy, width: w, height: h }, [copy.buffer]);
+      },
+      save_picture(name, len, at, w, h) {
+        const copy = points(at, w, h).slice();
+        postMessage({ shot: new TextDecoder().decode(new Uint8Array(memory.buffer, name, len).slice()), pixels: copy, width: w, height: h }, [copy.buffer]);
+      },
+      sound(ring, room) {
+        postMessage({ sound: { ring, room } });
+        return 1;
+      },
+      run() {
+        throw new Runs();
+      },
+    },
+  });
+
+  const end = (why) => {
+    running = false;
+    save();
+    if (why instanceof Exit && why.code === 0) postMessage({ closed: true });
+    else postMessage({ failed: String(why?.stack ?? why) });
+  };
+  try {
+    program.exports._start();
+    return end(new Exit(0));
+  } catch (why) {
+    if (!(why instanceof Runs)) return end(why);
+  }
+  running = true;
+  save();
+  let first = true;
+  const picture = () => {
+    try {
+      if (!program.exports.forger_picture()) return end(new Exit(0));
+    } catch (why) {
+      return end(why);
+    }
+    save();
+    if (first) postMessage({ runs: true });
+    first = false;
+    requestAnimationFrame(picture);
+  };
+  requestAnimationFrame(picture);
+  onmessage = ({ data }) => {
+    if (running) for (const [kind, a = 0, b = 0, c = 0] of data) program.exports.forger_event(kind, a, b, c);
+  };
+}
+
+onmessage = ({ data }) => (data.canvas ? game(data) : thread(data));

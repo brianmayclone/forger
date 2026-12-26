@@ -6,6 +6,10 @@ use std::io::Write;
 use std::sync::{Mutex, OnceLock};
 
 fn file() -> Option<&'static Mutex<File>> {
+    // A browser has a console for that.
+    if cfg!(target_family = "wasm") {
+        return None;
+    }
     static LOG: OnceLock<Option<Mutex<File>>> = OnceLock::new();
     LOG.get_or_init(|| {
         let folder = crate::paths::own()?;

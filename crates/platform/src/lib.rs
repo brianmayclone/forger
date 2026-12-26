@@ -1,13 +1,24 @@
-//! Everything Forger needs from Windows, Linux or macOS. The crates that
-//! stand in for the libraries of anyOS build on this one and hold no code
+//! Everything Forger needs from Windows, Linux, macOS or a browser. The crates
+//! that stand in for the libraries of anyOS build on this one and hold no code
 //! for a single system themselves.
 
+#[cfg(not(target_family = "wasm"))]
 pub mod audio;
+#[cfg(not(target_family = "wasm"))]
 pub mod context;
 pub mod gl;
+pub mod input;
 pub mod log;
 pub mod net;
 pub mod paths;
 pub mod picture;
 pub mod script;
+#[cfg(not(target_family = "wasm"))]
+pub mod window;
+
+#[cfg(target_family = "wasm")]
+#[path = "web/audio.rs"]
+pub mod audio;
+#[cfg(target_family = "wasm")]
+#[path = "web/window.rs"]
 pub mod window;

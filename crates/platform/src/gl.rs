@@ -1,9 +1,12 @@
 //! The functions of OpenGL 3.3 the game draws with, loaded at run time.
 
-use std::ffi::{c_char, c_void, CStr};
+#[cfg(not(target_family = "wasm"))]
+use std::ffi::CStr;
+use std::ffi::{c_char, c_void};
 
 pub type Pointer = *const c_void;
 
+#[cfg(not(target_family = "wasm"))]
 macro_rules! functions {
     ($table:ident; $($name:ident = $symbol:tt ($($arg:ident: $type:ty),*) $(-> $result:ty)?;)*) => {
         pub struct $table {
@@ -41,6 +44,31 @@ macro_rules! functions {
     };
 }
 
+/// In a browser `web/gl.js` has these functions.
+#[cfg(target_family = "wasm")]
+macro_rules! functions {
+    ($table:ident; $($name:ident = $symbol:tt ($($arg:ident: $type:ty),*) $(-> $result:ty)?;)*) => {
+        pub struct $table;
+
+        impl $table {
+            $(
+                #[allow(clippy::too_many_arguments)]
+                #[inline]
+                pub fn $name(&self, $($arg: $type),*) $(-> $result)? {
+                    #[link(wasm_import_module = "gl")]
+                    extern "C" {
+                        #[link_name = $symbol]
+                        fn call($($arg: $type),*) $(-> $result)?;
+                    }
+                    // SAFETY: pointers are read and written as OpenGL does it.
+                    unsafe { call($($arg),*) }
+                }
+            )*
+        }
+    };
+}
+
+#[cfg(not(target_family = "wasm"))]
 pub mod sharing;
 
 functions! { Gl;
@@ -148,15 +176,42 @@ impl Gl {
         out
     }
 
+    #[cfg(target_family = "wasm")]
+    pub fn text(&self, key: u32) -> String {
+        #[link(wasm_import_module = "gl")]
+        extern "C" {
+            fn text(key: u32, out: *mut u8, room: usize) -> usize;
+        }
+        let mut out = vec![0; 256];
+        // SAFETY: writes no more than there is room.
+        let len = unsafe { text(key, out.as_mut_ptr(), out.len()) };
+        out.truncate(len);
+        String::from_utf8_lossy(&out).into_owned()
+    }
+
+    /// Browsers name them without the prefix.
+    #[cfg(target_family = "wasm")]
+    pub fn has_extension(&self, name: &str) -> bool {
+        #[link(wasm_import_module = "gl")]
+        extern "C" {
+            fn has_extension(name: *const u8, len: usize) -> u32;
+        }
+        // SAFETY: only reads the name.
+        unsafe { has_extension(name.as_ptr(), name.len()) != 0 }
+    }
+
+    #[cfg(not(target_family = "wasm"))]
     pub fn text(&self, key: u32) -> String {
         owned(self.get_string(key))
     }
 
+    #[cfg(not(target_family = "wasm"))]
     pub fn has_extension(&self, name: &str) -> bool {
         (0..self.number(NUM_EXTENSIONS) as u32).any(|i| owned(self.get_stringi(EXTENSIONS, i)) == name)
     }
 }
 
+#[cfg(not(target_family = "wasm"))]
 fn owned(text: *const c_char) -> String {
     if text.is_null() {
         return String::new();

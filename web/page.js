@@ -1,0 +1,167 @@
+// Loads the game, starts its workers and connects them with the page.
+
+import { Input } from "./input.js";
+import { Loader } from "./load.js";
+import { Store } from "./store.js";
+import { COUNT, NUMBERS, WIDTH, HEIGHT, REAL_WIDTH, REAL_HEIGHT } from "./threads.js";
+import { language, words } from "./words.js";
+
+// The same as in .cargo/config.toml, in pages of 64 KiB.
+const PAGES = { initial: 2048, maximum: 16384 };
+
+const $ = (id) => document.getElementById(id);
+const stage = $("stage"), card = $("card"), splash = $("splash");
+const query = new URLSearchParams(location.search);
+
+document.documentElement.lang = words === undefined ? "en" : language;
+$("hint").textContent = words.click;
+
+function say(text, button, details) {
+  card.hidden = false;
+  $("bar").hidden = !!button;
+  $("words").textContent = text;
+  $("again").hidden = !button;
+  if (button) $("again").textContent = button;
+  $("details").hidden = !details;
+  $("details").textContent = details ?? "";
+}
+$("again").onclick = () => location.reload();
+
+/// Size of the picture in its own points, whole numbers of those of the screen.
+function fit(control) {
+  const wide = Math.max(1, Math.round(stage.clientWidth * devicePixelRatio)), high = Math.max(1, Math.round(stage.clientHeight * devicePixelRatio));
+  const k = Math.max(1, Math.round(devicePixelRatio));
+  control[REAL_WIDTH] = wide;
+  control[REAL_HEIGHT] = high;
+  Atomics.store(control, WIDTH, Math.max(1, Math.floor(wide / k)));
+  Atomics.store(control, HEIGHT, Math.max(1, Math.floor(high / k)));
+}
+
+class Sound {
+  /// Browsers allow sound only after a click or a key.
+  constructor(memory, { ring, room }) {
+    this.context = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
+    this.ready = this.context.audioWorklet.addModule("sound.js").then(() => {
+      const node = new AudioWorkletNode(this.context, "forger-ring", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { memory: memory.buffer, ring, room } });
+      node.connect(this.context.destination);
+      this.node = node;
+    });
+    this.ready.catch((why) => console.log(`forger: no sound: ${why}`));
+    const wake = () => this.context.state === "running" || this.context.resume();
+    for (const what of ["pointerdown", "keydown"]) window.addEventListener(what, wake);
+    // Nobody wants to hear a game that is out of sight.
+    document.addEventListener("visibilitychange", () => (document.hidden ? this.context.suspend() : this.context.resume()));
+  }
+}
+
+/// ARGB in the numbers of the processor as a picture.
+function image(points, width, height) {
+  const out = new ImageData(width, height), to = out.data;
+  for (let i = 0; i < to.length; i += 4) [to[i], to[i + 1], to[i + 2], to[i + 3]] = [points[i + 2], points[i + 1], points[i], 255];
+  return out;
+}
+
+async function start() {
+  if (!globalThis.WebAssembly || !globalThis.OffscreenCanvas || !globalThis.DecompressionStream || !$("picture").transferControlToOffscreen) return say(words.old, words.reload);
+  if (!crossOriginIsolated) return say(globalThis.SharedArrayBuffer ? words.isolated : words.old, words.reload);
+  say(words.loading);
+
+  // Two games would write over each other's worlds.
+  const mine = await new Promise((done) => {
+    navigator.locks.request("forger", { ifAvailable: true }, (lock) => {
+      done(!!lock);
+      return lock && new Promise(() => {});
+    });
+  });
+  if (!mine) return say(words.other, words.reload);
+
+  const list = await (await fetch("files.json", { cache: "no-cache" })).json();
+  const loader = new Loader(list.files);
+  await loader.begin();
+  // Only what the start needs. The rest comes while the game already runs.
+  const first = loader.files.filter((f) => !f.later), later = loader.files.filter((f) => f.later);
+  const all = first.reduce((n, f) => n + f.packed, 0);
+  let here = 0;
+  const progress = (n) => {
+    here += n;
+    $("bar").firstElementChild.style.width = `${Math.min(100, (here / all) * 100)}%`;
+  };
+  const program = loader.files.find((f) => f.path === "forger.wasm");
+  const [saved, module] = await Promise.all([
+    Store.open().then(async (store) => ({ store, files: await store.all() })),
+    loader.load(program, progress).then(() => WebAssembly.compile(program.bytes.slice())),
+    ...first.filter((f) => f !== program).map((f) => loader.load(f, progress)),
+  ]);
+  for (const file of later) loader.load(file).catch((why) => console.log(`forger: ${why}`));
+  navigator.storage?.persist?.();
+  say(words.starting);
+
+  const memory = new WebAssembly.Memory({ ...PAGES, shared: true });
+  const control = new Int32Array(new SharedArrayBuffer(NUMBERS * 4));
+  fit(control);
+  const given = loader.files.filter((f) => f !== program).map(({ path, bytes, here }) => ({ path, bytes, here }));
+  const args = ["forger", ...(query.get("args") ?? "").split(" ").filter(Boolean)];
+  const variables = ["HOME=/home", "FORGER_DATA=/data", `FORGER_LANG=${language}`];
+  if (query.has("script")) {
+    saved.files.push(["script", new Uint8Array(await (await fetch(query.get("script"))).arrayBuffer())]);
+    variables.push("FORGER_SCRIPT=/script");
+  }
+  const common = { module, memory, control, given, args, variables };
+  const make = (name) => new Worker("worker.js", { type: "module", name });
+  const threads = Array.from({ length: COUNT }, (_, place) => {
+    const thread = make(`forger-thread-${place}`);
+    thread.postMessage({ ...common, place });
+    return thread;
+  });
+  const game = make("forger");
+  const canvas = $("picture").transferControlToOffscreen();
+  game.postMessage({ ...common, saved: saved.files, canvas }, [canvas]);
+
+  new ResizeObserver(() => fit(control)).observe(stage);
+  const input = new Input(stage, (events) => game.postMessage(events), () => [control[WIDTH], control[HEIGHT]], $("hint"));
+  const over = (text, button, details) => {
+    input.capture(false);
+    [game, ...threads].forEach((w) => w.terminate());
+    if (document.fullscreenElement) document.exitFullscreen();
+    say(text, button, details);
+  };
+  const told = {
+    picture({ picture, width, height }) {
+      card.hidden = true;
+      splash.hidden = false;
+      if (splash.width !== width || splash.height !== height) [splash.width, splash.height] = [width, height];
+      splash.getContext("2d").putImageData(image(picture, width, height), 0, 0);
+    },
+    runs() {
+      splash.hidden = card.hidden = true;
+      stage.focus();
+      globalThis.forgerRuns = true;
+    },
+    capture: ({ capture }) => input.capture(capture),
+    sound({ sound }) {
+      globalThis.forgerSound = new Sound(memory, sound);
+    },
+    changes({ changes }) {
+      saved.store.put(changes).catch((why) => {
+        console.log(`forger: not saved: ${why}`);
+        $("hint").textContent = words.unsaved;
+        $("hint").hidden = false;
+      });
+    },
+    // For tests, see tools/web_play.mjs.
+    shot({ shot, pixels, width, height }) {
+      (globalThis.forgerShots ??= []).push({ name: shot, image: image(pixels, width, height) });
+    },
+    closed: () => over(words.closed, words.again),
+    failed: ({ failed }) => over(words.failed, words.reload, failed),
+  };
+  for (const worker of [game, ...threads]) {
+    worker.onmessage = ({ data }) => told[Object.keys(data)[0]](data);
+    worker.onerror = (e) => over(words.failed, words.reload, `${e.message} ${e.filename}:${e.lineno}`);
+  }
+}
+
+start().catch((why) => {
+  console.log(`forger: ${why?.stack ?? why}`);
+  say(words.network, words.reload, String(why));
+});

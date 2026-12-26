@@ -8,17 +8,17 @@
 
 New:
 
-- The edges of shadows no longer tremble while the sun moves.
-- With ray tracing, light from coloured windows has no pale rim any more.
+- Research: a desk where discoveries open the way to new machines.
+- Build a nuclear plant with pumps, turbines and a hull. Without enough
+  cooling it becomes dangerous.
+- Later a Tokamak, a fusion reactor that supplies whole villages.
+- Power lines have real limits. Villages with electric light make more and pay
+  better.
+- With ray tracing, a running reactor shines blue on its hall and a burning
+  Tokamak lights its yard violet. Water in dark rooms is dark.
+- Distant land is drawn in levels of detail, foam of rising water thins out.
 
-New since a few days:
-
-- On Windows the game no longer crashes or hangs when it is closed.
-- Ray tracing has run on a real card: an NVIDIA RTX Spark on Windows ARM64,
-  with 60 pictures per second at 1680 by 945. Turn it on under Settings,
-  Picture.
-- Storms tear off what has no hold, rivers rise and snow slides off roofs.
-- The exact view reaches up to 500 m, if the graphics card has room for it.
+To play together, everybody needs this version. Saved worlds stay usable.
 
 An early version, see the
 [state](https://github.com/brianmayclone/forger#state) of every system.

@@ -91,8 +91,12 @@ There is no library between the program and the browser, everything is in
 - `service.js` adds the headers for shared memory where a server does not
   send them, and starts the game without a connection.
 
-Phones leave out the finest level of the materials. If they show less than 28
-pictures per second, the picture gets fewer points.
+Phones leave out the finest level of the materials. `pace.js` keeps them cool:
+30 pictures per second at most, fewer in menus and while nobody plays. If a
+phone is slower, the game draws a smaller picture, then leaves out depth of
+field, reflections and shadows and shows less of the distance (`DETAILS` in
+`touch.rs`). More comes back slowly. Players can change both in the settings.
+`node tools/web_pace.mjs` tries this on made up phones.
 
 `node tools/web_play.mjs` plays with a list of deeds and takes pictures, in
 Chrome or Firefox.

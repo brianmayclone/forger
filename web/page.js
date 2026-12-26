@@ -33,14 +33,16 @@ $("again").onclick = () => location.reload();
 // picture. A world is still fine on less than a full page.
 const NEEDS = { world: [500, 330], page: [560, 480], bag: [800, 670] };
 const fingers = mobile();
+// How much detail this phone could show the last time.
+const LEVEL = "forger-detail";
 document.documentElement.classList.toggle("touch", fingers);
 
 /// Size of the picture in its own points, on computers whole numbers of those
 /// of the screen.
-function fit(control, needs, ease) {
+function fit(control, needs) {
   const wide = Math.max(1, Math.round(stage.clientWidth * devicePixelRatio)), high = Math.max(1, Math.round(stage.clientHeight * devicePixelRatio));
   let k = Math.max(1, Math.round(devicePixelRatio));
-  if (needs) k = Math.min(devicePixelRatio * ease, wide / needs[0], high / needs[1]);
+  if (needs) k = Math.min(devicePixelRatio, wide / needs[0], high / needs[1]);
   control[REAL_WIDTH] = wide;
   control[REAL_HEIGHT] = high;
   Atomics.store(control, WIDTH, Math.max(1, Math.floor(wide / k)));
@@ -137,9 +139,8 @@ async function start() {
 
   const memory = new WebAssembly.Memory({ ...PAGES, shared: true });
   const control = new Int32Array(new SharedArrayBuffer(NUMBERS * 4));
-  // Grows if a phone is too slow for all points of its picture.
-  let needs = fingers ? NEEDS.page : null, ease = 1;
-  fit(control, needs, ease);
+  let needs = fingers ? NEEDS.page : null;
+  fit(control, needs);
   const given = loader.files.filter((f) => f !== program).map(({ path, bytes, here }) => ({ path, bytes, here }));
   const args = ["forger", ...(query.get("args") ?? "").split(" ").filter(Boolean)];
   const variables = ["HOME=/home", "FORGER_DATA=/data", `FORGER_LANG=${language}`];
@@ -156,9 +157,9 @@ async function start() {
   });
   const game = make("forger");
   const canvas = $("picture").transferControlToOffscreen();
-  game.postMessage({ ...common, saved: saved.files, canvas, debug: query.has("debug"), time: query.get("time"), touch: fingers }, [canvas]);
+  game.postMessage({ ...common, saved: saved.files, canvas, debug: query.has("debug"), time: query.get("time"), touch: fingers, level: localStorage.getItem(LEVEL) }, [canvas]);
 
-  new ResizeObserver(() => fit(control, needs, ease)).observe(stage);
+  new ResizeObserver(() => fit(control, needs)).observe(stage);
   const input = new Input(stage, (events) => game.postMessage(events), () => [control[WIDTH], control[HEIGHT]], $("hint"), fingers ? $("touch") : null);
   const over = (text, button, details) => {
     input.capture(false);
@@ -234,14 +235,12 @@ async function start() {
       $("keep").hidden = !(situation & 4096);
       if (!fingers) return;
       needs = situation & 2048 ? NEEDS.bag : (situation & 9) === 1 ? NEEDS.world : NEEDS.page;
-      fit(control, needs, ease);
+      fit(control, needs);
       input.touch.situation(situation);
     },
-    slow({ slow }) {
-      if (!fingers || ease > 1.9) return;
-      ease *= 1.25;
-      console.log(`forger: ${slow.toFixed(0)} pictures per second, fewer points from now on`);
-      fit(control, needs, ease);
+    level({ level }) {
+      console.log(`forger: detail ${level}`);
+      localStorage.setItem(LEVEL, level);
     },
     // For tests, see tools/web_play.mjs.
     shot({ shot, pixels, width, height }) {

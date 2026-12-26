@@ -134,8 +134,13 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
   if (touch) program.exports.forger_touch(1);
   // Phones take the graphics away when they are short of memory or show
   // something else. The game only pauses then, which saves the world.
+  const names = gl.getExtension("WEBGL_debug_renderer_info");
+  const card = gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
+  const begun = performance.now();
+  let longest = 0, drawn = 0;
   const lost = () => {
     if (!running) return;
+    const about = [card, `${((performance.now() - begun) / 1000).toFixed(0)} s`, `pictures ${drawn}, longest ${longest.toFixed(0)} ms`, `detail ${pace?.level ?? "-"}`, `state ${situation}`, `${canvas.width}x${canvas.height}`];
     try {
       for (let i = 0; i < 4 && asked() & 1; i++) {
         event(KEY_DOWN, NAMED.Escape, 0, 0);
@@ -147,7 +152,7 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     }
     running = false;
     save();
-    postMessage({ lost: true });
+    postMessage({ lost: about });
   };
   canvas.addEventListener("webglcontextlost", lost);
   const step = () => {
@@ -160,6 +165,8 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
       return end(why);
     }
     if (time !== null) measure(from, before);
+    longest = Math.max(longest, performance.now() - from);
+    drawn++;
     save();
     if (first) postMessage({ runs: true });
     first = false;

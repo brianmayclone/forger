@@ -6,11 +6,11 @@ import { join } from "node:path";
 import { launch, connect, letter } from "./common.mjs";
 
 const KEYS = { Escape: "\uE00C", Enter: "\uE007", Backspace: "\uE003", Tab: "\uE004", ArrowUp: "\uE013", ArrowDown: "\uE015", ArrowLeft: "\uE012", ArrowRight: "\uE014", F1: "\uE031", F11: "\uE03B" };
-const SETTINGS = { "webgl.force-enabled": true, "media.volume_scale": "0.0", "datareporting.policy.dataSubmissionEnabled": false, "app.update.enabled": false, "app.normandy.enabled": false, "browser.shell.checkDefaultBrowser": false, "full-screen-api.warning.timeout": 0 };
+const SETTINGS = { "webgl.force-enabled": true, "focusmanager.testmode": true, "media.volume_scale": "0.0", "datareporting.policy.dataSubmissionEnabled": false, "app.update.enabled": false, "app.normandy.enabled": false, "browser.shell.checkDefaultBrowser": false, "full-screen-api.warning.timeout": 0 };
 
 export async function open({ program, profile, width, height, flags, say }) {
   writeFileSync(join(profile, "user.js"), Object.entries(SETTINGS).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});\n`).join(""));
-  const { process, address } = await launch(program ?? "firefox", ["--headless", "--no-remote", "--profile", profile, "--remote-debugging-port=0", ...flags, "about:blank"], {
+  const { process, address } = await launch(program ?? "firefox", ["--no-remote", "--profile", profile, "--remote-debugging-port=0", ...flags, "about:blank"], {
     LIBGL_ALWAYS_SOFTWARE: "1", __EGL_VENDOR_LIBRARY_FILENAMES: "/usr/share/glvnd/egl_vendor.d/50_mesa.json", MOZ_HEADLESS_WIDTH: String(width), MOZ_HEADLESS_HEIGHT: String(height),
   });
   const { ask, on } = await connect(`${address}/session`);

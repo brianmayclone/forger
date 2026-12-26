@@ -1,0 +1,19 @@
+{
+  "id": "./",
+  "name": "Forger",
+  "short_name": "Forger",
+  "description": "A world of blocks to discover, to build in and to live in.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#14110f",
+  "theme_color": "#14110f",
+  "categories": ["games"],
+  "icons": [
+    { "src": "icon.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-mask.png", "sizes": "330x330", "type": "image/png", "purpose": "maskable" }
+  ]
+}

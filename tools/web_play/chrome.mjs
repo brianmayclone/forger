@@ -11,7 +11,7 @@ export async function open({ program, profile, width, height, scale, flags, say 
   const { ask, on } = await connect(page.webSocketDebuggerUrl);
   on("Runtime.consoleAPICalled", (p) => say(p.args.map((a) => a.value ?? a.description).join(" ")));
   on("Runtime.exceptionThrown", (p) => say(`error: ${p.exceptionDetails.exception?.description ?? p.exceptionDetails.text}`));
-  on("Log.entryAdded", ({ entry }) => entry.level !== "info" && say(`${entry.level}: ${entry.text} ${entry.url ?? ""}`));
+  on("Log.entryAdded", ({ entry }) => say(entry.level === "info" ? entry.text : `${entry.level}: ${entry.text} ${entry.url ?? ""}`));
   on("Target.attachedToTarget", (p) => ask("Log.enable", {}, p.sessionId).catch(() => {}));
   await Promise.all(["Runtime.enable", "Log.enable", "Page.enable"].map((m) => ask(m)));
   await ask("Target.setAutoAttach", { autoAttach: true, waitForDebuggerOnStart: false, flatten: true });

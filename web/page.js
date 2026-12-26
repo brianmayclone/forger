@@ -61,8 +61,36 @@ function image(points, width, height) {
   return out;
 }
 
+/// The service worker brings the headers for threads if the server has none,
+/// and the page without a connection. False if the page has to load again.
+async function serviced() {
+  if (!navigator.serviceWorker) return true;
+  const once = "forger-isolated";
+  const begun = navigator.serviceWorker.register("service.js", { updateViaCache: "none" });
+  if (crossOriginIsolated) {
+    begun.catch((why) => console.log(`forger: no service worker: ${why}`));
+    sessionStorage.removeItem(once);
+    return true;
+  }
+  if (sessionStorage.getItem(once)) return true;
+  try {
+    await begun;
+    if (!navigator.serviceWorker.controller) await new Promise((done, failed) => {
+      navigator.serviceWorker.addEventListener("controllerchange", done, { once: true });
+      setTimeout(() => failed(new Error("it does not start")), 15000);
+    });
+  } catch (why) {
+    console.log(`forger: no service worker: ${why}`);
+    return true;
+  }
+  sessionStorage.setItem(once, "1");
+  location.reload();
+  return false;
+}
+
 async function start() {
   if (!globalThis.WebAssembly || !globalThis.OffscreenCanvas || !globalThis.DecompressionStream || !$("picture").transferControlToOffscreen) return say(words.old, words.reload);
+  if (!(await serviced())) return;
   if (!crossOriginIsolated) return say(globalThis.SharedArrayBuffer ? words.isolated : words.old, words.reload);
   say(words.loading);
 
@@ -75,8 +103,8 @@ async function start() {
   });
   if (!mine) return say(words.other, words.reload);
 
-  const list = await (await fetch("files.json", { cache: "no-cache" })).json();
-  const loader = new Loader(list.files);
+  const about = await (await fetch("files.json", { cache: "no-cache" })).json();
+  const loader = new Loader(about.files, new URL(about.base, location.href));
   await loader.begin();
   // Only what the start needs. The rest comes while the game already runs.
   const first = loader.files.filter((f) => !f.later), later = loader.files.filter((f) => f.later);
@@ -93,7 +121,6 @@ async function start() {
     ...first.filter((f) => f !== program).map((f) => loader.load(f, progress)),
   ]);
   for (const file of later) loader.load(file).catch((why) => console.log(`forger: ${why}`));
-  navigator.storage?.persist?.();
   say(words.starting);
 
   const memory = new WebAssembly.Memory({ ...PAGES, shared: true });
@@ -115,7 +142,7 @@ async function start() {
   });
   const game = make("forger");
   const canvas = $("picture").transferControlToOffscreen();
-  game.postMessage({ ...common, saved: saved.files, canvas }, [canvas]);
+  game.postMessage({ ...common, saved: saved.files, canvas, debug: query.has("debug"), time: query.get("time") }, [canvas]);
 
   new ResizeObserver(() => fit(control)).observe(stage);
   const input = new Input(stage, (events) => game.postMessage(events), () => [control[WIDTH], control[HEIGHT]], $("hint"));
@@ -125,6 +152,8 @@ async function start() {
     if (document.fullscreenElement) document.exitFullscreen();
     say(text, button, details);
   };
+  // Worlds that the browser shall not throw away when it needs room.
+  let precious = false, kept = false;
   const told = {
     picture({ picture, width, height }) {
       card.hidden = true;
@@ -137,11 +166,18 @@ async function start() {
       stage.focus();
       globalThis.forgerRuns = true;
     },
-    capture: ({ capture }) => input.capture(capture),
+    capture({ capture }) {
+      input.capture(capture);
+      // Some browsers ask the player, so this waits for a pause.
+      if (!capture && precious) navigator.storage?.persist?.();
+      precious &&= capture;
+    },
     sound({ sound }) {
       globalThis.forgerSound = new Sound(memory, sound);
     },
     changes({ changes }) {
+      precious ||= !kept && changes.some(([path]) => path.includes("/worlds/"));
+      kept ||= precious;
       saved.store.put(changes).catch((why) => {
         console.log(`forger: not saved: ${why}`);
         $("hint").textContent = words.unsaved;

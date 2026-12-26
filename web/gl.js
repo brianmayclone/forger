@@ -4,6 +4,16 @@
 const RGBA16F = 0x881a, HALF_FLOAT = 0x140b, BGRA = 0x80e1, RGBA = 0x1908, UNSIGNED_BYTE = 0x1401;
 const COMPILE_STATUS = 0x8b81, SHADER_TYPE = 0x8b4f;
 
+/// Tries a tiny texture with two layers of 16 bytes.
+function takesLayers(gl, format) {
+  while (gl.getError()) {}
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D_ARRAY, texture);
+  gl.compressedTexImage3D(gl.TEXTURE_2D_ARRAY, 0, format, 4, 4, 2, 0, new Uint8Array(32));
+  gl.deleteTexture(texture);
+  return !gl.getError();
+}
+
 /// Gives the finished picture to the game. Waiting for the graphics card
 /// would cost more time than anything else, so the game gets the picture
 /// before this one, which the card has done in the meantime.
@@ -72,10 +82,15 @@ export function graphics(gl, memory) {
   const offered = new Set(gl.getSupportedExtensions());
   const wanted = ["EXT_color_buffer_float", "EXT_color_buffer_half_float", "OES_texture_float_linear", "EXT_texture_compression_bptc", "EXT_texture_compression_rgtc", "WEBGL_compressed_texture_s3tc", "WEBGL_debug_renderer_info"];
   const has = new Set(wanted.filter((e) => offered.has(e) && gl.getExtension(e)));
+  // Firefox offers BC5 and then refuses it for layers.
+  for (const [name, format] of [["EXT_texture_compression_bptc", 0x8e8c], ["EXT_texture_compression_rgtc", 0x8dbd]]) {
+    if (has.has(name) && !takesLayers(gl, format)) has.delete(name);
+  }
   const place = (at) => (at < 0 ? null : places[at]);
 
   /// A picture in memory for a texture. Null stays null.
   const picture = (at, len) => (at ? bytes(at, len) : null);
+  const each = (format) => (format === 0x8227 ? 2 : 4);
   // Empty half float textures come with the kind for bytes.
   const kind = (internal, type) => (internal === RGBA16F && type === UNSIGNED_BYTE ? HALF_FLOAT : type);
 
@@ -157,8 +172,8 @@ export function graphics(gl, memory) {
       gl.texImage2D(target, level, internal, w, h, border, format, kind(internal, type), picture(at, w * h * 4));
     },
     glTexSubImage2D: (target, level, x, y, w, h, format, type, at) => gl.texSubImage2D(target, level, x, y, w, h, format, type, bytes(at, w * h * 4)),
-    glTexImage3D: (target, level, internal, w, h, d, border, format, type, at) => gl.texImage3D(target, level, internal, w, h, d, border, format, type, picture(at, w * h * d * 4)),
-    glTexSubImage3D: (target, level, x, y, z, w, h, d, format, type, at) => gl.texSubImage3D(target, level, x, y, z, w, h, d, format, type, bytes(at, w * h * d * 4)),
+    glTexImage3D: (target, level, internal, w, h, d, border, format, type, at) => gl.texImage3D(target, level, internal, w, h, d, border, format, type, picture(at, w * h * d * each(format))),
+    glTexSubImage3D: (target, level, x, y, z, w, h, d, format, type, at) => gl.texSubImage3D(target, level, x, y, z, w, h, d, format, type, bytes(at, w * h * d * each(format))),
     // WebGL wants the content right away, OpenGL also takes none.
     glCompressedTexImage2D: (target, level, format, w, h, border, size, at) => gl.compressedTexImage2D(target, level, format, w, h, border, at ? bytes(at, size) : new Uint8Array(size)),
     glCompressedTexImage3D: (target, level, format, w, h, d, border, size, at) => gl.compressedTexImage3D(target, level, format, w, h, d, border, at ? bytes(at, size) : new Uint8Array(size)),

@@ -32,7 +32,29 @@ function thread({ module, memory, control, given, args, variables, place }) {
   });
 }
 
-function game({ module, memory, control, given, saved, args, variables, canvas }) {
+/// Names every call that WebGL does not like. Slow, for ?debug in the address.
+function told(gl, all) {
+  const watch = ([name, work]) => [name, (...args) => {
+    const out = work(...args);
+    const error = name === "glGetError" ? 0 : gl.getError();
+    if (error) console.log(`forger: ${name}(${args.join(", ")}): error 0x${error.toString(16)}`);
+    return out;
+  }];
+  return Object.fromEntries(Object.entries(all).map(watch));
+}
+
+/// Reports how long pictures take without and within WebGL, for ?time
+/// in the address.
+function timed(all, clock) {
+  return Object.fromEntries(Object.entries(all).map(([name, work]) => [name, (...args) => {
+    const from = performance.now();
+    const out = work(...args);
+    clock.gl += performance.now() - from;
+    return out;
+  }]));
+}
+
+function game({ module, memory, control, given, saved, args, variables, canvas, debug, time }) {
   const files = new Files(given, saved);
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance", desynchronized: true });
   if (!gl) return postMessage({ failed: "no WebGL 2" });
@@ -42,12 +64,27 @@ function game({ module, memory, control, given, saved, args, variables, canvas }
     const changes = files.changes();
     if (changes.length) postMessage({ changes }, changes.map(([, b]) => b?.buffer).filter(Boolean));
   };
+  const clock = { gl: 0, all: 0, worst: 0, pictures: 0 };
+  let calls = graphics(gl, memory);
+  if (debug) calls = told(gl, calls);
+  // Without drawing, a processor that plays graphics card is not in the way.
+  if (time === "blind") calls.glDrawArrays = calls.glDrawElements = () => {};
+  if (time !== null) calls = timed(calls, clock);
+  const measure = (from, before) => {
+    const all = performance.now() - from;
+    clock.all += all;
+    clock.worst = Math.max(clock.worst, all - (clock.gl - before));
+    if (++clock.pictures < 60) return;
+    const each = (ms) => (ms / clock.pictures).toFixed(1);
+    console.log(`forger: ${each(clock.all - clock.gl)} ms per picture for the game, ${clock.worst.toFixed(1)} at most, ${each(clock.gl)} for WebGL, memory ${memory.buffer.byteLength >> 20} MB`);
+    clock.gl = clock.all = clock.worst = clock.pictures = 0;
+  };
   const points = (at, w, h) => new Uint8Array(memory.buffer, at, w * h * 4);
   const program = new WebAssembly.Instance(module, {
     env: { memory },
     wasi: { "thread-spawn": spawner(control) },
     wasi_snapshot_preview1: wasi({ memory, files, args, variables }),
-    gl: graphics(gl, memory),
+    gl: calls,
     forger: {
       size(out) {
         new Uint32Array(memory.buffer, out, 2).set([Atomics.load(control, WIDTH), Atomics.load(control, HEIGHT)]);
@@ -92,11 +129,13 @@ function game({ module, memory, control, given, saved, args, variables, canvas }
   save();
   let first = true;
   const picture = () => {
+    const from = performance.now(), before = clock.gl;
     try {
       if (!program.exports.forger_picture()) return end(new Exit(0));
     } catch (why) {
       return end(why);
     }
+    if (time !== null) measure(from, before);
     save();
     if (first) postMessage({ runs: true });
     first = false;

@@ -13,13 +13,15 @@ async function answer(cache, url) {
   return fresh;
 }
 
-/// `list` is files.json: path, name on the server, size and packed size.
+/// `list` is from files.json: path, name on the server, size and packed size.
+/// `base` is the address of that server, which may be another than of the page.
 export class Loader {
-  constructor(list) {
+  constructor(list, base) {
     this.packed = 0;
     this.all = 0;
     this.files = list.map((file) => ({
       ...file,
+      name: new URL(file.name, base).href,
       bytes: new Uint8Array(new SharedArrayBuffer(file.size)),
       /// Bytes that are there, -1 after a failure.
       here: new Int32Array(new SharedArrayBuffer(4)),
@@ -29,7 +31,7 @@ export class Loader {
   /// Old files leave the store of the browser.
   async begin() {
     this.cache = await globalThis.caches?.open(CACHE).catch(() => undefined);
-    const wanted = new Set(this.files.map((f) => new URL(f.name, location.href).href));
+    const wanted = new Set(this.files.map((f) => f.name));
     for (const old of (await this.cache?.keys()) ?? []) if (!wanted.has(old.url)) this.cache.delete(old);
   }
 

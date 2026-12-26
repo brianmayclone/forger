@@ -1,7 +1,7 @@
 // The functions of OpenGL that crates/platform/src/gl.rs asks for, on WebGL 2.
 // OpenGL has numbers where WebGL has objects, so there is a table.
 
-const RGBA16F = 0x881a, HALF_FLOAT = 0x140b, BGRA = 0x80e1, RGBA = 0x1908, UNSIGNED_BYTE = 0x1401;
+const RGBA16F = 0x881a, HALF_FLOAT = 0x140b, UNSIGNED_BYTE = 0x1401;
 const COMPILE_STATUS = 0x8b81, SHADER_TYPE = 0x8b4f;
 
 /// Tries a tiny texture with two layers of 16 bytes.
@@ -12,37 +12,6 @@ function takesLayers(gl, format) {
   gl.compressedTexImage3D(gl.TEXTURE_2D_ARRAY, 0, format, 4, 4, 2, 0, new Uint8Array(32));
   gl.deleteTexture(texture);
   return !gl.getError();
-}
-
-/// Gives the finished picture to the game. Waiting for the graphics card
-/// would cost more time than anything else, so the game gets the picture
-/// before this one, which the card has done in the meantime.
-class Reader {
-  constructor(gl) {
-    this.gl = gl;
-    this.buffers = [gl.createBuffer(), gl.createBuffer()];
-    this.size = "";
-    this.turn = 0;
-  }
-
-  read(x, y, w, h, out) {
-    const { gl } = this, P = gl.PIXEL_PACK_BUFFER;
-    const fresh = this.size !== `${w}x${h}`;
-    if (fresh) {
-      this.size = `${w}x${h}`;
-      for (const b of this.buffers) {
-        gl.bindBuffer(P, b);
-        gl.bufferData(P, w * h * 4, gl.STREAM_READ);
-      }
-    }
-    gl.bindBuffer(P, this.buffers[this.turn]);
-    gl.readPixels(x, y, w, h, RGBA, UNSIGNED_BYTE, 0);
-    this.turn ^= 1;
-    // There is none before the first one.
-    if (!fresh) gl.bindBuffer(P, this.buffers[this.turn]);
-    gl.getBufferSubData(P, 0, out);
-    gl.bindBuffer(P, null);
-  }
 }
 
 export function graphics(gl, memory, small) {
@@ -94,7 +63,6 @@ export function graphics(gl, memory, small) {
   // Empty half float textures come with the kind for bytes.
   const kind = (internal, type) => (internal === RGBA16F && type === UNSIGNED_BYTE ? HALF_FLOAT : type);
 
-  const reader = new Reader(gl);
   // Phones take the materials with half as many points along each edge, a
   // quarter of the memory. The game asks for that size after an error.
   let refused = 0;
@@ -104,6 +72,8 @@ export function graphics(gl, memory, small) {
   };
 
   return {
+    /// For the page, not for the game.
+    thing: (id) => things[id],
     text(key, out, room) {
       const debug = has.has("WEBGL_debug_renderer_info");
       if (debug && key === gl.VENDOR) key = 0x9245;
@@ -195,16 +165,7 @@ export function graphics(gl, memory, small) {
     glDrawBuffer: (buffer) => gl.drawBuffers([buffer]),
     glReadBuffer: (buffer) => gl.readBuffer(buffer),
     glBlitFramebuffer: (...all) => gl.blitFramebuffer(...all),
-    glReadPixels(x, y, w, h, format, type, at) {
-      const out = bytes(at, w * h * 4);
-      if (format !== BGRA) return gl.readPixels(x, y, w, h, format, type, out);
-      reader.read(x, y, w, h, out);
-      const points = new Uint32Array(memory.buffer, at, w * h);
-      for (let i = 0; i < points.length; i++) {
-        const p = points[i];
-        points[i] = (p & 0xff00ff00) | ((p & 0xff) << 16) | ((p >>> 16) & 0xff);
-      }
-    },
+    glReadPixels: (x, y, w, h, format, type, at) => gl.readPixels(x, y, w, h, format, type, bytes(at, w * h * 4)),
 
     glEnable: (cap) => gl.enable(cap),
     glDisable: (cap) => gl.disable(cap),

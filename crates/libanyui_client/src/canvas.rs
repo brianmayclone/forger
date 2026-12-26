@@ -46,7 +46,7 @@ pub fn show() {
 impl Pixels {
     fn set(&mut self, x: i32, y: i32, color: u32) {
         if x >= 0 && y >= 0 && x < self.width as i32 && y < self.height as i32 {
-            self.argb[y as usize * self.width as usize + x as usize] = color;
+            self.argb[y as usize * self.width as usize + x as usize] = color | SOLID;
         }
     }
 
@@ -55,7 +55,7 @@ impl Pixels {
         for row in y.max(0)..(y + h).min(self.height as i32) {
             if left < right {
                 let start = row as usize * self.width as usize;
-                self.argb[start + left as usize..start + right as usize].fill(color);
+                self.argb[start + left as usize..start + right as usize].fill(color | SOLID);
             }
         }
     }
@@ -83,6 +83,9 @@ impl Pixels {
         }
     }
 }
+
+/// What replaces points covers them, also over a picture that lies below.
+const SOLID: u32 = 0xFF00_0000;
 
 #[derive(Clone, Copy)]
 pub struct Canvas(());
@@ -118,6 +121,16 @@ impl Canvas {
         p.changed = true;
         let n = from.len().min(p.argb.len());
         p.argb[..n].copy_from_slice(&from[..n]);
+        if cfg!(target_family = "wasm") {
+            p.argb[..n].iter_mut().for_each(|c| *c |= SOLID);
+        }
+    }
+
+    /// Also with a colour that can be seen through.
+    pub fn clear(&self, color: u32) {
+        let p = pixels();
+        p.changed = true;
+        p.argb.fill(color);
     }
 
     pub fn fill_rect(&self, x: i32, y: i32, w: u32, h: u32, color: u32) {

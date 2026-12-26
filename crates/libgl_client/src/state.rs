@@ -53,6 +53,7 @@ pub fn finish() {
 thread_local! {
     pub(crate) static VIEWPORT: Cell<[i32; 4]> = const { Cell::new([0; 4]) };
     static CAPTURED: Cell<bool> = const { Cell::new(false) };
+    static PLAIN: Cell<bool> = const { Cell::new(false) };
 }
 
 /// The window holds the mouse, this only remembers it as libgl does.
@@ -60,14 +61,17 @@ pub fn set_cursor_captured(on: bool) -> bool {
     CAPTURED.replace(on)
 }
 
-/// There is no other way to draw than OpenGL.
+/// There is no other way to draw than OpenGL. Browsers on some phones do not
+/// survive the large shaders, there the game can do with its plain ones.
 pub fn set_hw_backend(on: bool) {
-    if !on {
+    if cfg!(target_family = "wasm") {
+        PLAIN.set(!on);
+    } else if !on {
         forger_platform::say!("--software only works in anyOS");
     }
 }
 pub fn get_hw_backend() -> bool {
-    true
+    !PLAIN.get()
 }
 
 /// The window waits for the screen.

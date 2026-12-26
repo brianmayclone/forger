@@ -35,6 +35,7 @@ const NEEDS = { world: [500, 330], page: [560, 480], bag: [800, 670] };
 const fingers = mobile();
 // How much detail this phone could show the last time.
 const LEVEL = "forger-detail";
+const PLAIN = "forger-plain";
 document.documentElement.classList.toggle("touch", fingers);
 
 /// Size of the picture in its own points, on computers whole numbers of those
@@ -143,6 +144,10 @@ async function start() {
   fit(control, needs);
   const given = loader.files.filter((f) => f !== program).map(({ path, bytes, here }) => ({ path, bytes, here }));
   const args = ["forger", ...(query.get("args") ?? "").split(" ").filter(Boolean)];
+  // Where the graphics were lost before the first picture, this version does
+  // with plain shaders. The next version tries the good ones again.
+  const plain = localStorage.getItem(PLAIN) === about.version;
+  if (plain) args.push("--software");
   const variables = ["HOME=/home", "FORGER_DATA=/data", `FORGER_LANG=${language}`];
   if (query.has("script")) {
     saved.files.push(["script", new Uint8Array(await (await fetch(query.get("script"))).arrayBuffer())]);
@@ -246,7 +251,9 @@ async function start() {
     shot({ shot, pixels, width, height }) {
       (globalThis.forgerShots ??= []).push({ name: shot, image: image(pixels, width, height) });
     },
-    lost({ lost }) {
+    lost({ lost, early }) {
+      if (early) localStorage.setItem(PLAIN, about.version);
+      if (plain) lost.push("plain");
       // The next start is careful.
       localStorage.setItem(LEVEL, 0);
       // Only shown, for those who report it. Nothing is sent.

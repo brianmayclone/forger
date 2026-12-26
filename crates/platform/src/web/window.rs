@@ -16,8 +16,13 @@ mod page {
         /// Points of the picture, width and height.
         pub fn size(out: *mut [u32; 2]);
         pub fn capture(on: u32);
-        pub fn show(pixels: *const u32, width: u32, height: u32);
-        pub fn save_picture(name: *const u8, len: usize, pixels: *const u32, width: u32, height: u32);
+        /// The texture that lies below what `show` brings.
+        pub fn scene(texture: u32, width: u32, height: u32);
+        /// ARGB, weakened by its alpha. Of 32 equal bands from top to bottom
+        /// those with a bit in `changed` differ from the time before.
+        pub fn show(pixels: *const u32, width: u32, height: u32, changed: u32);
+        /// Keeps what was shown last.
+        pub fn save_picture(name: *const u8, len: usize);
         /// Leaves the program without cleaning up. From now on the page calls
         /// `forger_picture`.
         pub fn run() -> !;
@@ -161,17 +166,52 @@ pub fn capture(on: bool) {
     unsafe { page::capture(on as u32) };
 }
 
-/// Brings a finished picture to the page.
+/// The finished picture of the game, as the number of its texture.
+pub fn scene(texture: u32, width: u32, height: u32) {
+    // SAFETY: only numbers.
+    unsafe { page::scene(texture, width, height) };
+}
+
+/// A number for the points that is another one if a point changes.
+fn sum(pixels: &[u32]) -> u64 {
+    const LANES: usize = 16;
+    let mut lanes = [0x811C_9DC5_u32; LANES];
+    let mut parts = pixels.chunks_exact(LANES);
+    for part in &mut parts {
+        for i in 0..LANES {
+            lanes[i] = (lanes[i] ^ part[i]).wrapping_mul(0x0100_0193);
+        }
+    }
+    let rest = parts.remainder().iter().chain(&lanes);
+    rest.fold(0xCBF2_9CE4_8422_2325, |all, n| (all ^ *n as u64).wrapping_mul(0x0100_0000_01B3))
+}
+
+/// Most of what lies over the picture stays as it is, and bringing it to the
+/// graphics card takes the most time.
+fn changes(pixels: &[u32], width: u32, height: u32) -> u32 {
+    thread_local! {
+        static BEFORE: RefCell<[u64; 32]> = const { RefCell::new([0; 32]) };
+    }
+    BEFORE.with_borrow_mut(|before| {
+        let bands = pixels.chunks(width as usize * height.div_ceil(32) as usize);
+        bands.zip(before).enumerate().fold(0, |out, (i, (band, old))| {
+            let new = sum(band);
+            out | ((std::mem::replace(old, new) != new) as u32) << i
+        })
+    })
+}
+
+/// Brings what lies over the picture to the page.
 pub fn show(pixels: &[u32], (width, height): (u32, u32)) {
     if pixels.is_empty() || pixels.len() != (width * height) as usize {
         return;
     }
     // SAFETY: the page reads as many points as there are.
-    unsafe { page::show(pixels.as_ptr(), width, height) };
+    unsafe { page::show(pixels.as_ptr(), width, height, changes(pixels, width, height)) };
     if let Some(path) = with(|p| p.shot.take()).flatten() {
         let name = path.to_string_lossy();
         // SAFETY: as above.
-        unsafe { page::save_picture(name.as_ptr(), name.len(), pixels.as_ptr(), width, height) };
+        unsafe { page::save_picture(name.as_ptr(), name.len()) };
         crate::say!("saved {name}");
     }
 }

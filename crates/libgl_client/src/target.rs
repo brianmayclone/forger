@@ -67,14 +67,25 @@ pub fn gl_resize(width: u32, height: u32) {
     });
 }
 
+/// The picture is finished. In browsers it stays where it is, the page shows
+/// it below the canvas. What comes back is only good to be not null.
+#[cfg(target_family = "wasm")]
+pub fn swap_buffers() -> *const u32 {
+    SCREEN.with(|s| {
+        let s = s.borrow();
+        forger_platform::window::scene(s.color, s.width, s.height);
+        s.pixels.as_ptr()
+    })
+}
+
 /// The finished picture as ARGB, valid until the next call.
+#[cfg(not(target_family = "wasm"))]
 pub fn swap_buffers() -> *const u32 {
     SCREEN.with(|s| {
         let s = &mut *s.borrow_mut();
         let gl = gl();
         s.pixels.resize((s.width * s.height) as usize, 0);
         gl.bind_framebuffer(raw::READ_FRAMEBUFFER, s.framebuffer);
-        // In a browser this is the picture before, see `web/gl.js`.
         gl.read_pixels(0, 0, s.width as i32, s.height as i32, raw::BGRA, raw::PACKED, s.pixels.as_mut_ptr().cast());
         s.pixels.iter_mut().for_each(|p| *p |= 0xFF00_0000);
         gl.bind_framebuffer(raw::READ_FRAMEBUFFER, real(BOUND.get(), s.framebuffer));

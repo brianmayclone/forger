@@ -6,6 +6,7 @@ import { NAMED, TAP, SCROLL, AWAY, PRESS, RELEASE, KEY_DOWN, KEY_UP } from "./ev
 import { graphics } from "./gl.js";
 import { Pace } from "./pace.js";
 import { Screen } from "./screen.js";
+import { watched } from "./start.js";
 import { spawner, serve, WIDTH, HEIGHT, REAL_WIDTH, REAL_HEIGHT } from "./threads.js";
 
 /// The game has set everything up and waits for pictures.
@@ -58,7 +59,7 @@ function timed(all, clock) {
 
 function game({ module, memory, control, given, saved, args, variables, canvas, debug, time, touch, level }) {
   const files = new Files(given, saved);
-  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance", desynchronized: true });
+  const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, ...(touch ? {} : { powerPreference: "high-performance", desynchronized: true }) });
   if (!gl) return postMessage({ failed: "no WebGL 2" });
   const screen = new Screen(gl, canvas);
   let running = false;
@@ -67,7 +68,9 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     if (changes.length) postMessage({ changes }, changes.map(([, b]) => b?.buffer).filter(Boolean));
   };
   const clock = { gl: 0, all: 0, worst: 0, pictures: 0 };
-  let calls = graphics(gl, memory, touch);
+  const drawing = graphics(gl, memory, touch);
+  const start = watched(gl, drawing);
+  let calls = drawing;
   if (debug) calls = told(gl, calls);
   // Without drawing, a processor that plays graphics card is not in the way.
   if (time === "blind") calls.glDrawArrays = calls.glDrawElements = () => {};
@@ -92,18 +95,19 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
         new Uint32Array(memory.buffer, out, 2).set([Atomics.load(control, WIDTH), Atomics.load(control, HEIGHT)]);
       },
       capture: (on) => postMessage({ capture: !!on }),
-      show(at, w, h) {
+      scene: (texture) => (screen.scene = drawing.thing(texture)),
+      show(at, w, h, changed) {
         if (running) {
           screen.resize(control[REAL_WIDTH], control[REAL_HEIGHT]);
-          return screen.show(points(at, w, h), w, h);
+          return screen.show((first, rows) => points(at + first * w * 4, w, rows), w, h, changed);
         }
         // Nothing drawn here is seen before the game lets go of this worker.
         const copy = points(at, w, h).slice();
         postMessage({ picture: copy, width: w, height: h }, [copy.buffer]);
       },
-      save_picture(name, len, at, w, h) {
-        const copy = points(at, w, h).slice();
-        postMessage({ shot: new TextDecoder().decode(new Uint8Array(memory.buffer, name, len).slice()), pixels: copy, width: w, height: h }, [copy.buffer]);
+      save_picture(name, len) {
+        const { pixels, width, height } = screen.picture();
+        postMessage({ shot: new TextDecoder().decode(new Uint8Array(memory.buffer, name, len).slice()), pixels, width, height }, [pixels.buffer]);
       },
       sound(ring, room) {
         postMessage({ sound: { ring, room } });
@@ -129,18 +133,17 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
   }
   running = true;
   save();
+  if (debug || time !== null) console.log(`forger: ${start.about().join(" | ")}`);
   let first = true, situation = -1;
   const { forger_event: event, forger_tap: tap, forger_scroll: scroll, forger_situation: asked } = program.exports;
   if (touch) program.exports.forger_touch(1);
   // Phones take the graphics away when they are short of memory or show
   // something else. The game only pauses then, which saves the world.
-  const names = gl.getExtension("WEBGL_debug_renderer_info");
-  const card = gl.getParameter(names ? names.UNMASKED_RENDERER_WEBGL : gl.RENDERER);
   const begun = performance.now();
   let longest = 0, drawn = 0;
   const lost = () => {
     if (!running) return;
-    const about = [card, `${((performance.now() - begun) / 1000).toFixed(0)} s`, `pictures ${drawn}, longest ${longest.toFixed(0)} ms`, `detail ${pace?.level ?? "-"}`, `state ${situation}`, `${canvas.width}x${canvas.height}`];
+    const about = [...start.about(), `${((performance.now() - begun) / 1000).toFixed(0)} s of playing`, `pictures ${drawn}, longest ${longest.toFixed(0)} ms`, `detail ${pace?.level ?? "-"}`, `state ${situation}`, `${canvas.width}x${canvas.height}`];
     try {
       for (let i = 0; i < 4 && asked() & 1; i++) {
         event(KEY_DOWN, NAMED.Escape, 0, 0);
@@ -152,7 +155,7 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     }
     running = false;
     save();
-    postMessage({ lost: about });
+    postMessage({ lost: about, early: !drawn });
   };
   canvas.addEventListener("webglcontextlost", lost);
   const step = () => {

@@ -246,10 +246,11 @@ async function start() {
     shot({ shot, pixels, width, height }) {
       (globalThis.forgerShots ??= []).push({ name: shot, image: image(pixels, width, height) });
     },
-    lost() {
+    lost({ lost }) {
       // The next start is careful.
       localStorage.setItem(LEVEL, 0);
-      over(words.lost, words.again);
+      // Only shown, for those who report it. Nothing is sent.
+      over(words.lost, words.again, [...lost, document.hidden ? "out of sight" : "in sight"].join("\n"));
     },
     closed: () => over(words.closed, words.again),
     failed: ({ failed }) => over(words.failed, words.reload, failed),

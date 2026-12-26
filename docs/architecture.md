@@ -75,6 +75,28 @@ has turned it on. `FORGER_RAYS=off` hides it, `FORGER_RAYS=any` also takes
 Vulkan on the processor, which is slow but shows the picture. `forger.log`
 has the time per picture.
 
+## Browsers
+
+`tools/web.py` builds for `wasm32-wasip1-threads` and puts the page together.
+There is no library between the program and the browser, everything is in
+`web/`:
+
+- `page.js` loads the files and starts the workers. The game runs in one of
+  them and draws on its canvas itself, `threads.js` has the others.
+- `wasi.js` and `store.js` are files: data comes from the server, `.forger`
+  is kept in the browser (IndexedDB).
+- `gl.js` gives the game WebGL 2 under the names it knows from OpenGL.
+- `touch.js` has the controls for phones. The game says what is on the
+  picture (`touch.rs`), the page shows the buttons for it.
+- `service.js` adds the headers for shared memory where a server does not
+  send them, and starts the game without a connection.
+
+Phones leave out the finest level of the materials. If they show less than 28
+pictures per second, the picture gets fewer points.
+
+`node tools/web_play.mjs` plays with a list of deeds and takes pictures, in
+Chrome or Firefox.
+
 ## Installers
 
 `tools/build.py` compiles without paths of the computer in the program,

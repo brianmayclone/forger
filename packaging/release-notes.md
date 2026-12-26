@@ -11,18 +11,16 @@ the game itself.
 
 New:
 
-- The campaign goes on to chapter 6: the line to the north with two stations,
-  the plant in the fog, and the decision about nuclear power. Chapters 7 and 8
-  are still to come.
-- Tap W twice and hold it to run.
-- A right click opens the workbench, the name of the chosen thing shows above
-  the bar, and the crosshair can be seen on bright ground, too.
-- In bed you fall asleep gently and wake up in the morning.
-- You no longer get stuck at edges on slopes that nobody can see.
-- Water has no regular pattern any more and gets calm far away.
+- The campaign can be played from its beginning to one of four ends.
+- Chapter 7, high water: dams of sandbags or stone, a night of flood, and two
+  villages that grow into towns.
+- Chapter 8, a sun in a ring: build and light a tokamak by the lake and decide
+  who gets its light. After the end the game goes on.
+- A new block, the sandbag. Power lines may be longer.
 
-Chapters 5 and 6 are new and have only been tried in parts. Tell us if
-something is wrong.
+Chapters 5 to 8 are new and nobody has played all of them by hand yet. Tell us
+if something is wrong. In a game together only the one who opened the world
+sees the story.
 
 Since 0.5.0-build.9 the game gets new versions by itself: they load in the
 background and run from the next start on. This was tried on Linux and Windows

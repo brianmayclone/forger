@@ -120,7 +120,8 @@ def build(address, program):
             private(file.read_bytes())
     def packed(which):
         return sum(p["packed"] for f in files for p in f["parts"] if which(f, p)) / 1e6
-    print(f"dist/web: {packed(lambda f, p: "later" not in f):.1f} MB until the start, {packed(lambda f, p: True):.1f} MB in all, {packed(lambda f, p: "fine" not in p):.1f} MB on phones")
+    first, both = packed(lambda f, p: "later" not in f), packed(lambda f, p: True)
+    print(f"dist/web: {first:.1f} MB until the start, {both:.1f} MB in all, {packed(lambda f, p: 'fine' not in p):.1f} MB on phones")
 
 
 def anonymous(member):

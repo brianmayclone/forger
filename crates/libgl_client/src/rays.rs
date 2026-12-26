@@ -203,8 +203,8 @@ pub fn rays_picture(view: &RayView, width: u32, height: u32) -> Option<([u32; 2]
         };
         r.pictures += 1;
         if r.pictures % 600 == 60 {
-            let t = r.tracer.as_ref()?;
-            forger_platform::say!("rays: {:.1} ms per picture, {} meshes, {width}x{height}", t.cost, t.meshes());
+            let t = r.tracer.as_mut()?;
+            forger_platform::say!("rays: {:.1} ms per picture, {:.1} at most, {} meshes, {width}x{height}", t.cost, std::mem::take(&mut t.worst), t.meshes());
         }
         Some((r.textures, bright))
     })

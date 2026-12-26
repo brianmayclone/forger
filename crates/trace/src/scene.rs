@@ -12,12 +12,53 @@ pub const FLOATS: usize = 10;
 /// Bytes the shader reads per triangle.
 const RECORD: u64 = 16;
 const FIRST_ROOM: u32 = 1 << 20;
-/// Triangles for one picture. One more mesh always fits.
-const AT_ONCE: u32 = 600_000;
+/// Triangles for one picture, so none takes much longer than the others while
+/// a world loads. One more mesh always fits.
+const AT_ONCE: usize = 120_000;
+/// Trees begin at multiples of this many bytes.
+const GRAIN: u64 = 256;
+/// Bytes of the pieces of memory that trees share.
+const BLOCK: u64 = 16 << 20;
+
+/// Where a tree lies.
+enum Home {
+    Own(Buffer),
+    /// Number of the block, begin and length in grains.
+    Shared(usize, u32, u32),
+}
+
+/// Memory for many trees. A driver takes its time for every new piece.
+#[derive(Default)]
+struct Blocks(Vec<(Buffer, Slots)>);
+
+impl Blocks {
+    fn take(&mut self, device: &Device, bytes: u64) -> Outcome<Home> {
+        let len = bytes.div_ceil(GRAIN) as u32;
+        for (i, (_, slots)) in self.0.iter_mut().enumerate() {
+            if let Some(at) = slots.take(len) {
+                return Ok(Home::Shared(i, at, len));
+            }
+        }
+        let size = BLOCK.max(len as u64 * GRAIN);
+        let new = device.buffer(size, vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR, Place::Card)?;
+        let mut slots = Slots::default();
+        slots.give(0, (size / GRAIN) as u32);
+        let at = slots.take(len).ok_or("no room for a tree")?;
+        self.0.push((new, slots));
+        Ok(Home::Shared(self.0.len() - 1, at, len))
+    }
+
+    fn give(&mut self, device: &Device, home: Home) {
+        match home {
+            Home::Own(memory) => device.free(memory),
+            Home::Shared(block, at, len) => self.0[block].1.give(at, len),
+        }
+    }
+}
 
 struct Mesh {
     tree: vk::AccelerationStructureKHR,
-    memory: Buffer,
+    home: Home,
     address: u64,
     /// First record and how many there is room for.
     slot: (u32, u32),
@@ -27,9 +68,8 @@ struct Mesh {
 /// Geometry on its way to the card.
 struct Coming {
     id: u32,
-    corners: Buffer,
-    records: Buffer,
-    count: u32,
+    corners: Vec<[f32; 3]>,
+    records: Vec<[u32; 4]>,
     glass: bool,
 }
 
@@ -40,6 +80,9 @@ pub struct Scene {
     gone: Vec<Mesh>,
     used: Vec<Buffer>,
     free: Slots,
+    blocks: Blocks,
+    /// Corners and records of the meshes that come with the next picture.
+    upload: Option<Buffer>,
     pub records: Option<Buffer>,
     outgrown: Option<Buffer>,
     scratch: Option<Buffer>,
@@ -121,37 +164,26 @@ fn geometry(corners: u64, count: u32) -> vk::AccelerationStructureGeometryKHR<'s
 }
 
 impl Scene {
-    /// New or changed triangles, `FLOATS` numbers per corner.
-    pub fn put(&mut self, device: &Device, id: u32, vertices: &[f32], glass: bool) -> Outcome<()> {
-        self.remove(device, id);
+    /// New or changed triangles, `FLOATS` numbers per corner. What was there
+    /// stays until they have come.
+    pub fn put(&mut self, id: u32, vertices: &[f32], glass: bool) {
         let count = vertices.len() / (3 * FLOATS);
         if count == 0 {
-            return Ok(());
+            return self.remove(id);
         }
         let vertices = &vertices[..count * 3 * FLOATS];
-        let corners: Vec<[f32; 3]> = vertices.chunks_exact(FLOATS).map(|v| [v[0], v[1], v[2]]).collect();
-        let records: Vec<[u32; 4]> = vertices.chunks_exact(3 * FLOATS).map(if glass { pane } else { record }).collect();
-        let build = vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR;
-        let there = device.buffer(count as u64 * 36, build, Place::Upload)?;
-        there.write(0, &corners);
-        let about = match device.buffer(count as u64 * RECORD, vk::BufferUsageFlags::TRANSFER_SRC, Place::Upload) {
-            Ok(b) => b,
-            Err(e) => {
-                device.free(there);
-                return Err(e);
-            }
-        };
-        about.write(0, &records);
-        self.coming.push(Coming { id, corners: there, records: about, count: count as u32, glass });
-        Ok(())
+        let corners = vertices.chunks_exact(FLOATS).map(|v| [v[0], v[1], v[2]]).collect();
+        let records = vertices.chunks_exact(3 * FLOATS).map(if glass { pane } else { record }).collect();
+        let new = Coming { id, corners, records, glass };
+        // Keeps its place in the queue, or what always moves would never come.
+        match self.coming.iter_mut().find(|c| c.id == id) {
+            Some(old) => *old = new,
+            None => self.coming.push(new),
+        }
     }
 
-    pub fn remove(&mut self, device: &Device, id: u32) {
-        if let Some(i) = self.coming.iter().position(|c| c.id == id) {
-            let old = self.coming.swap_remove(i);
-            device.free(old.corners);
-            device.free(old.records);
-        }
+    pub fn remove(&mut self, id: u32) {
+        self.coming.retain(|c| c.id != id);
         self.gone.extend(self.meshes.remove(&id));
     }
 
@@ -169,7 +201,7 @@ impl Scene {
             self.free.give(mesh.slot.0, mesh.slot.1);
             // SAFETY: the card is done with it.
             unsafe { device.accel.destroy_acceleration_structure(mesh.tree, None) };
-            device.free(mesh.memory);
+            self.blocks.give(device, mesh.home);
         }
         self.used.drain(..).chain(self.outgrown.take()).for_each(|b| device.free(b));
     }
@@ -203,29 +235,46 @@ impl Scene {
 
     /// Records everything needed before rays can start.
     pub fn build(&mut self, device: &Device, commands: vk::CommandBuffer) -> Outcome<vk::AccelerationStructureKHR> {
-        let mut plans = Vec::new();
-        // Not all at once when the player turns it on in a finished world.
+        // What changes goes before what is new.
+        self.coming.sort_by_key(|c| !self.meshes.contains_key(&c.id));
         let mut sum = 0;
         let now = self.coming.iter().take_while(|c| {
-            sum += c.count;
-            sum - c.count < AT_ONCE
+            sum += c.records.len();
+            sum - c.records.len() < AT_ONCE
         }).count();
-        for coming in self.coming.drain(..now).collect::<Vec<_>>() {
-            let shape = [geometry(coming.corners.address, coming.count)];
-            let sizes = tree_sizes(device, vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL, &shape, coming.count);
-            let at = self.slot(device, commands, coming.count)?;
-            let (tree, memory) = new_tree(device, vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL, sizes.acceleration_structure_size)?;
+        let coming: Vec<_> = self.coming.drain(..now).collect();
+        let bytes = coming.iter().map(|c| c.records.len() as u64 * (36 + RECORD)).sum::<u64>();
+        if self.upload.as_ref().is_none_or(|b| b.size < bytes) {
+            self.used.extend(self.upload.take());
+            let usage = vk::BufferUsageFlags::ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_KHR | vk::BufferUsageFlags::TRANSFER_SRC;
+            self.upload = Some(device.buffer(bytes * 3 / 2, usage, Place::Upload)?);
+        }
+        let (upload, start) = self.upload.as_ref().map(|b| (b.handle, b.address)).unwrap_or_default();
+        let mut plans = Vec::new();
+        let mut from = 0;
+        for coming in coming {
+            let count = coming.records.len() as u32;
+            let (corners, records) = (from, from + count as u64 * 36);
+            from = records + count as u64 * RECORD;
+            if let Some(there) = &self.upload {
+                there.write(corners, &coming.corners);
+                there.write(records, &coming.records);
+            }
+            let shape = [geometry(start + corners, count)];
+            let sizes = tree_sizes(device, vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL, &shape, count);
+            let at = self.slot(device, commands, count)?;
+            let home = self.blocks.take(device, sizes.acceleration_structure_size)?;
+            let Home::Shared(block, grain, _) = home else { return Err("a tree without a block".into()) };
+            let tree = new_tree(device, vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL, &self.blocks.0[block].0, grain as u64 * GRAIN, sizes.acceleration_structure_size)?;
             let to = self.records.as_ref().map(|b| b.handle).unwrap_or_default();
-            let copy = [vk::BufferCopy::default().dst_offset(at as u64 * RECORD).size(coming.count as u64 * RECORD)];
+            let copy = [vk::BufferCopy::default().src_offset(records).dst_offset(at as u64 * RECORD).size(count as u64 * RECORD)];
             // SAFETY: buffers live until the card is done.
             let address = unsafe {
-                device.vk.cmd_copy_buffer(commands, coming.records.handle, to, &copy);
+                device.vk.cmd_copy_buffer(commands, upload, to, &copy);
                 device.accel.get_acceleration_structure_device_address(&vk::AccelerationStructureDeviceAddressInfoKHR::default().acceleration_structure(tree))
             };
-            self.meshes.insert(coming.id, Mesh { tree, memory, address, slot: (at, coming.count), glass: coming.glass });
-            plans.push((tree, shape, coming.count, sizes.build_scratch_size.next_multiple_of(device.scratch_step)));
-            self.used.push(coming.corners);
-            self.used.push(coming.records);
+            self.gone.extend(self.meshes.insert(coming.id, Mesh { tree, home, address, slot: (at, count), glass: coming.glass }));
+            plans.push((tree, shape, count, sizes.build_scratch_size.next_multiple_of(device.scratch_step)));
         }
 
         let instances: Vec<_> = self.meshes.values().map(|m| vk::AccelerationStructureInstanceKHR {
@@ -248,11 +297,19 @@ impl Scene {
             .geometry(vk::AccelerationStructureGeometryDataKHR { instances: data })];
         if self.top.as_ref().is_none_or(|t| t.2 < count) {
             if let Some((tree, memory, _)) = self.top.take() {
-                self.gone.push(Mesh { tree, memory, address: 0, slot: (0, 0), glass: false });
+                self.gone.push(Mesh { tree, home: Home::Own(memory), address: 0, slot: (0, 0), glass: false });
             }
             let room = (count * 2).max(64);
             let sizes = tree_sizes(device, vk::AccelerationStructureTypeKHR::TOP_LEVEL, &all, room);
-            let (tree, memory) = new_tree(device, vk::AccelerationStructureTypeKHR::TOP_LEVEL, sizes.acceleration_structure_size)?;
+            let size = sizes.acceleration_structure_size;
+            let memory = device.buffer(size, vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR, Place::Card)?;
+            let tree = match new_tree(device, vk::AccelerationStructureTypeKHR::TOP_LEVEL, &memory, 0, size) {
+                Ok(tree) => tree,
+                Err(e) => {
+                    device.free(memory);
+                    return Err(e);
+                }
+            };
             self.top = Some((tree, memory, room));
         }
         let top = self.top.as_ref().unwrap().0;
@@ -279,12 +336,13 @@ impl Scene {
 
     pub fn release(&mut self, device: &Device) {
         let ids: Vec<u32> = self.meshes.keys().copied().chain(self.coming.iter().map(|c| c.id)).collect();
-        ids.into_iter().for_each(|id| self.remove(device, id));
+        ids.into_iter().for_each(|id| self.remove(id));
         if let Some((tree, memory, _)) = self.top.take() {
-            self.gone.push(Mesh { tree, memory, address: 0, slot: (0, 0), glass: false });
+            self.gone.push(Mesh { tree, home: Home::Own(memory), address: 0, slot: (0, 0), glass: false });
         }
-        self.used.extend([self.records.take(), self.scratch.take(), self.instances.take()].into_iter().flatten());
+        self.used.extend([self.records.take(), self.upload.take(), self.scratch.take(), self.instances.take()].into_iter().flatten());
         self.sweep(device);
+        self.blocks.0.drain(..).for_each(|(b, _)| device.free(b));
     }
 }
 
@@ -311,17 +369,10 @@ fn tree_sizes(device: &Device, kind: vk::AccelerationStructureTypeKHR, shape: &[
     sizes
 }
 
-fn new_tree(device: &Device, kind: vk::AccelerationStructureTypeKHR, size: u64) -> Outcome<(vk::AccelerationStructureKHR, Buffer)> {
-    let memory = device.buffer(size, vk::BufferUsageFlags::ACCELERATION_STRUCTURE_STORAGE_KHR, Place::Card)?;
-    let wanted = vk::AccelerationStructureCreateInfoKHR::default().buffer(memory.handle).size(size).ty(kind);
-    // SAFETY: the buffer is large enough and lives as long as the tree.
-    match unsafe { device.accel.create_acceleration_structure(&wanted, None) } {
-        Ok(tree) => Ok((tree, memory)),
-        Err(e) => {
-            device.free(memory);
-            Err(why("tree")(e))
-        }
-    }
+fn new_tree(device: &Device, kind: vk::AccelerationStructureTypeKHR, memory: &Buffer, at: u64, size: u64) -> Outcome<vk::AccelerationStructureKHR> {
+    let wanted = vk::AccelerationStructureCreateInfoKHR::default().buffer(memory.handle).offset(at).size(size).ty(kind);
+    // SAFETY: the buffer has room for it there and lives longer.
+    unsafe { device.accel.create_acceleration_structure(&wanted, None) }.map_err(why("tree"))
 }
 
 fn build_tree(device: &Device, commands: vk::CommandBuffer, kind: vk::AccelerationStructureTypeKHR, tree: vk::AccelerationStructureKHR, shape: &[vk::AccelerationStructureGeometryKHR], count: u32, scratch: u64) {

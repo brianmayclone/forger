@@ -142,6 +142,8 @@ pub struct Tracer {
     number: u32,
     /// Milliseconds of the last pictures.
     pub cost: f32,
+    /// The slowest one since somebody has set it to 0.
+    pub worst: f32,
 }
 
 fn four(v: [f32; 3], w: f32) -> [f32; 4] {
@@ -187,7 +189,7 @@ impl Tracer {
             let frame = device.buffer(FRAME_BYTES as u64 * 2, vk::BufferUsageFlags::UNIFORM_BUFFER, Place::Upload)?;
             let palette = device.buffer(MATERIALS as u64 * 16, vk::BufferUsageFlags::STORAGE_BUFFER, Place::Upload)?;
             palette.write(0, &[[0.5f32; 4]; MATERIALS]);
-            Ok(Self { scene: Scene::default(), pool, commands, fence, layout, pipe_layout, pipes, sets_pool, sets, frame, palette, pictures: None, share: false, old: None, number: 0, cost: 0.0, device })
+            Ok(Self { scene: Scene::default(), pool, commands, fence, layout, pipe_layout, pipes, sets_pool, sets, frame, palette, pictures: None, share: false, old: None, number: 0, cost: 0.0, worst: 0.0, device })
         }
     }
 
@@ -208,16 +210,18 @@ impl Tracer {
 
     /// Triangles of the game under a number, ten numbers per corner.
     pub fn put(&mut self, id: u32, vertices: &[f32]) -> Outcome<()> {
-        self.scene.put(&self.device, id, vertices, false)
+        self.scene.put(id, vertices, false);
+        Ok(())
     }
 
     /// Panes that let light through and dye it.
     pub fn put_glass(&mut self, id: u32, vertices: &[f32]) -> Outcome<()> {
-        self.scene.put(&self.device, id, vertices, true)
+        self.scene.put(id, vertices, true);
+        Ok(())
     }
 
     pub fn remove(&mut self, id: u32) {
-        self.scene.remove(&self.device, id);
+        self.scene.remove(id);
     }
 
     /// Mean colours of the materials, as painted.
@@ -339,6 +343,7 @@ impl Tracer {
         self.scene.sweep(&self.device);
         self.old = Some(*view);
         let spent = begin.elapsed().as_secs_f32() * 1000.0;
+        self.worst = self.worst.max(spent);
         self.cost = if self.cost == 0.0 { spent } else { self.cost * 0.95 + spent * 0.05 };
         Ok(())
     }

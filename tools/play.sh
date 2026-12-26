@@ -14,6 +14,9 @@ export HOME="${FORGER_HOME:-$out/home}" FORGER_SCRIPT="$script" FORGER_DATA="${F
 export LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe LP_NUM_THREADS="${LP_NUM_THREADS:-4}"
 export __GLX_VENDOR_LIBRARY_NAME=mesa
 [ -e /usr/share/glvnd/egl_vendor.d/50_mesa.json ] && export __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json
+# Vulkan would find a real card by itself: only the software driver, or none.
+export VK_DRIVER_FILES="${VK_DRIVER_FILES:-/usr/share/vulkan/icd.d/lvp_icd.json}"
+unset VK_ICD_FILENAMES VK_ADD_DRIVER_FILES
 unset WAYLAND_DISPLAY WAYLAND_SOCKET DISPLAY
 mkdir -p "$HOME"
 export HANDS="${HANDS:+$(realpath "$HANDS")}" TOOLS="$root/tools"

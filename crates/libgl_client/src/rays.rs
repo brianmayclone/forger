@@ -2,10 +2,12 @@
 //! draws and gets two textures of the size of the picture, see `forger_trace`.
 //! Not a part of libgl of anyOS, the game asks for it only with `native`.
 
+mod enlarge;
 mod shared;
 
 use std::cell::RefCell;
 
+pub use enlarge::{enlarge, enlarge_size, Small};
 pub use forger_trace::View as RayView;
 use forger_trace::{Tracer, FLOATS};
 
@@ -22,6 +24,7 @@ struct Rays {
     /// Pictures stay on the card. Tried once.
     shares: bool,
     shared: Option<Shared>,
+    enlarger: enlarge::Enlarger,
     textures: [u32; 2],
     size: (u32, u32),
     pictures: u32,
@@ -39,6 +42,7 @@ fn with<T>(work: impl FnOnce(&mut Tracer) -> Result<T, String>) -> Option<T> {
             Err(e) => {
                 forger_platform::say!("ray tracing stops: {e}");
                 r.shared = None;
+                r.enlarger.close();
                 r.tracer = None;
                 None
             }
@@ -67,6 +71,7 @@ pub fn rays_available() -> bool {
                         forger_platform::window::before_the_end(|| RAYS.with(|r| {
                             let r = &mut *r.borrow_mut();
                             r.shared = None;
+                            r.enlarger.close();
                             r.tracer = None;
                         }));
                     }
@@ -201,6 +206,7 @@ pub fn rays_picture(view: &RayView, width: u32, height: u32) -> Option<([u32; 2]
             Err(e) => {
                 forger_platform::say!("ray tracing stops: {e}");
                 r.shared = None;
+                r.enlarger.close();
                 r.tracer = None;
                 return None;
             }

@@ -20,7 +20,7 @@ use khr::external_memory_fd as export;
 const EXPORT: vk::ExternalMemoryHandleTypeFlags = vk::ExternalMemoryHandleTypeFlags::OPAQUE_FD;
 
 /// What a buffer for OpenGL is used for.
-const SHARED: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(vk::BufferUsageFlags::STORAGE_BUFFER.as_raw() | vk::BufferUsageFlags::TRANSFER_SRC.as_raw());
+const SHARED: vk::BufferUsageFlags = vk::BufferUsageFlags::from_raw(vk::BufferUsageFlags::STORAGE_BUFFER.as_raw() | vk::BufferUsageFlags::TRANSFER_SRC.as_raw() | vk::BufferUsageFlags::TRANSFER_DST.as_raw());
 
 pub struct Device {
     _entry: ash::Entry,
@@ -235,6 +235,50 @@ impl Device {
         }
     }
 
+    /// A picture on the card, for shaders and for copies.
+    pub fn picture(&self, format: vk::Format, [width, height]: [u32; 2], usage: vk::ImageUsageFlags) -> Outcome<Image> {
+        let info = vk::ImageCreateInfo::default()
+            .image_type(vk::ImageType::TYPE_2D)
+            .format(format)
+            .extent(vk::Extent3D { width, height, depth: 1 })
+            .mip_levels(1)
+            .array_layers(1)
+            .samples(vk::SampleCountFlags::TYPE_1)
+            .usage(usage | vk::ImageUsageFlags::SAMPLED);
+        let mut made = Image { memory: vk::DeviceMemory::null(), about: forger_dlss::Picture { format, width, height, aspect: vk::ImageAspectFlags::COLOR, ..Default::default() } };
+        // SAFETY: as above.
+        let filled = unsafe {
+            (|| {
+                let image = self.vk.create_image(&info, None).map_err(why("picture"))?;
+                made.about.image = image;
+                let needs = self.vk.get_image_memory_requirements(image);
+                let kind = self.kind(needs.memory_type_bits, &[vk::MemoryPropertyFlags::DEVICE_LOCAL, vk::MemoryPropertyFlags::empty()]).ok_or("no fitting memory")?;
+                made.memory = self.vk.allocate_memory(&vk::MemoryAllocateInfo::default().allocation_size(needs.size).memory_type_index(kind), None).map_err(why("memory"))?;
+                self.vk.bind_image_memory(image, made.memory, 0).map_err(why("memory"))?;
+                let view = vk::ImageViewCreateInfo::default().image(image).view_type(vk::ImageViewType::TYPE_2D).format(format).subresource_range(Image::ALL);
+                made.about.view = self.vk.create_image_view(&view, None).map_err(why("picture"))?;
+                Ok::<_, String>(())
+            })()
+        };
+        match filled {
+            Ok(()) => Ok(made),
+            Err(e) => {
+                self.free_picture(made);
+                Err(e)
+            }
+        }
+    }
+
+    /// Nothing on the card may still use it.
+    pub fn free_picture(&self, image: Image) {
+        // SAFETY: the caller has waited for the card.
+        unsafe {
+            self.vk.destroy_image_view(image.about.view, None);
+            self.vk.destroy_image(image.about.image, None);
+            self.vk.free_memory(image.memory, None);
+        }
+    }
+
     pub fn shares(&self) -> bool {
         self.export.is_some()
     }
@@ -293,6 +337,15 @@ pub struct Buffer {
     /// Of the memory below it, at least `size`.
     pub room: u64,
     bytes: *mut u8,
+}
+
+pub struct Image {
+    memory: vk::DeviceMemory,
+    pub about: forger_dlss::Picture,
+}
+
+impl Image {
+    pub const ALL: vk::ImageSubresourceRange = vk::ImageSubresourceRange { aspect_mask: vk::ImageAspectFlags::COLOR, base_mip_level: 0, level_count: 1, base_array_layer: 0, layer_count: 1 };
 }
 
 impl Buffer {

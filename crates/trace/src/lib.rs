@@ -5,8 +5,11 @@
 //! graphics cards. Without a card that can do it `Tracer::open` says why.
 
 mod device;
+mod enlarge;
 mod scene;
 
+pub use enlarge::{Parts, Step};
+pub use forger_dlss::Quality;
 pub use scene::FLOATS;
 
 use std::time::Instant;
@@ -138,6 +141,7 @@ pub struct Tracer {
     pictures: Option<Pictures>,
     /// OpenGL reads the pictures on the card.
     share: bool,
+    enlarger: enlarge::Enlarger,
     old: Option<View>,
     number: u32,
     /// Milliseconds of the last pictures.
@@ -189,7 +193,7 @@ impl Tracer {
             let frame = device.buffer(FRAME_BYTES as u64 * 2, vk::BufferUsageFlags::UNIFORM_BUFFER, Place::Upload)?;
             let palette = device.buffer(MATERIALS as u64 * 16, vk::BufferUsageFlags::STORAGE_BUFFER, Place::Upload)?;
             palette.write(0, &[[0.5f32; 4]; MATERIALS]);
-            Ok(Self { scene: Scene::default(), pool, commands, fence, layout, pipe_layout, pipes, sets_pool, sets, frame, palette, pictures: None, share: false, old: None, number: 0, cost: 0.0, worst: 0.0, device })
+            Ok(Self { scene: Scene::default(), pool, commands, fence, layout, pipe_layout, pipes, sets_pool, sets, frame, palette, pictures: None, share: false, enlarger: Default::default(), old: None, number: 0, cost: 0.0, worst: 0.0, device })
         }
     }
 
@@ -207,6 +211,33 @@ impl Tracer {
     /// Why there is no DLSS, `None` if there is.
     pub fn no_dlss(&self) -> Option<&str> {
         self.device.dlss.as_ref().err().map(String::as_str)
+    }
+
+    /// From now on pictures are only stretched, so that everything around
+    /// DLSS can be tried without it.
+    pub fn stretch(&mut self) {
+        self.enlarger.stretch = true;
+    }
+
+    /// Size that the game draws for a window of this size, if there is a way
+    /// to make its pictures larger.
+    pub fn small(&self, large: [u32; 2], quality: Quality) -> Outcome<[u32; 2]> {
+        if !self.share {
+            return Err("nothing is shared".into());
+        }
+        self.enlarger.small(&self.device, large, quality)
+    }
+
+    /// Makes room for these sizes. The handles are for what goes in and what
+    /// comes out, and belong to the caller, with the bytes of each.
+    pub fn enlarge_room(&mut self, small: [u32; 2], large: [u32; 2], quality: Quality) -> Outcome<[(isize, u64); 2]> {
+        self.enlarger.room(&mut self.device, (self.commands, self.fence), small, large, quality)
+    }
+
+    /// What goes in lies in its buffer as `Parts` says, and the large picture
+    /// is in the other one when this returns.
+    pub fn enlarge(&mut self, step: &Step) -> Outcome<()> {
+        self.enlarger.run(&self.device, (self.commands, self.fence), step)
     }
 
     pub fn meshes(&self) -> usize {
@@ -403,6 +434,7 @@ impl Drop for Tracer {
             let _ = self.device.vk.device_wait_idle();
         }
         self.scene.release(&self.device);
+        self.enlarger.release(&self.device);
         if let Some(p) = self.pictures.take() {
             p.release(&self.device);
         }

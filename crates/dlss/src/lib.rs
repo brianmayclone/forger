@@ -43,8 +43,8 @@ pub struct Frame {
     pub milliseconds: f32,
 }
 
-/// Colours may be brighter than white, and movement has the small size.
-pub const FLAGS: i32 = 1 | 2;
+/// Movement has the small size, and depth is 1 at the eye and 0 far away.
+pub const FLAGS: i32 = 2 | 8;
 
 #[cfg(ngx)]
 mod kit;

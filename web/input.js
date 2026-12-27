@@ -13,6 +13,13 @@ function numbers(key) {
   return letter.length === 1 ? [letter[0].codePointAt(0), letter[0].codePointAt(0)] : null;
 }
 
+/// Shift 1, Ctrl 2, Alt 4 and AltGr 16, as in crates/platform/src/input.rs.
+/// Windows tells AltGr as Ctrl and Alt as well.
+function held(e) {
+  const third = e.getModifierState("AltGraph");
+  return +e.shiftKey | (third ? 16 : (e.ctrlKey << 1) | (e.altKey << 2));
+}
+
 export class Input {
   /// `send` gets lists of events. `points` is the size of the picture.
   /// `fingers` is the place for the buttons on phones, or nothing.
@@ -95,13 +102,13 @@ export class Input {
       e.preventDefault();
       if (e.key === "Escape" && performance.now() - this.left < 200) return;
       this.down.set(e.code, both);
-      this.event(KEY_DOWN, ...both, +e.shiftKey | (e.altKey << 2));
+      this.event(KEY_DOWN, ...both, held(e));
     } else {
       // With Shift pressed in between, the same key has another letter.
       const both = this.down.get(e.code);
       if (!both) return;
       this.down.delete(e.code);
-      this.event(KEY_UP, ...both, +e.shiftKey | (e.altKey << 2));
+      this.event(KEY_UP, ...both, held(e));
     }
   }
 

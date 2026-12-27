@@ -15,6 +15,8 @@ fn main() {
         return;
     }
     let root = Path::new(&std::env::var("CARGO_MANIFEST_DIR").unwrap()).join("../..");
+    let server = std::env::var("CARGO_PKG_NAME").unwrap() == "forger_server";
+    let name = if server { "Forger Server" } else { "Forger" };
     let icon = root.join("anyos/assets/platform-icons/forger/windows.ico");
     println!("cargo:rerun-if-changed={}", icon.display());
     let out = PathBuf::from(std::env::var("OUT_DIR").unwrap());
@@ -30,7 +32,7 @@ BEGIN
   BEGIN
     BLOCK "040904b0"
     BEGIN
-      VALUE "FileDescription", "Forger"
+      VALUE "FileDescription", "{name}"
       VALUE "ProductName", "Forger"
       VALUE "FileVersion", "{version}"
       VALUE "ProductVersion", "{version}"
@@ -51,5 +53,7 @@ END
     let done = Command::new(&tool).arg(&source).arg("-O").arg("coff").arg("-o").arg(&object).status();
     assert!(done.is_ok_and(|d| d.success()), "{tool} did not work, is llvm-mingw in PATH?");
     println!("cargo:rustc-link-arg-bins={}", object.display());
-    println!("cargo:rustc-link-arg-bins=-Wl,--subsystem,windows");
+    // The server writes to the terminal it is started from.
+    let kind = if server { "console" } else { "windows" };
+    println!("cargo:rustc-link-arg-bins=-Wl,--subsystem,{kind}");
 }

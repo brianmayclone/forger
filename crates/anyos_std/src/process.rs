@@ -5,12 +5,17 @@ pub const ARGS_MAX: usize = 4096;
 
 /// Everything after the name of the program.
 pub fn args(buf: &mut [u8]) -> &str {
-    let mut all = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ");
+    let mut all = forger_platform::role::arguments().join(" ");
     while all.len() > buf.len() {
         all.pop();
     }
     buf[..all.len()].copy_from_slice(all.as_bytes());
     std::str::from_utf8(&buf[..all.len()]).unwrap_or("")
+}
+
+/// Ends the program at once.
+pub fn exit(code: u32) -> ! {
+    std::process::exit(code as i32)
 }
 
 pub fn sleep(ms: u32) {

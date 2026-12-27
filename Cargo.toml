@@ -1,6 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+default-members = ["crates/game"]
 # What comes from anyOS is no part of this, nor is what it is tested with.
 exclude = ["anyos"]
 

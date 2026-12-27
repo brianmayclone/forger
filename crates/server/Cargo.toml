@@ -1,0 +1,25 @@
+[package]
+name = "forger_server"
+description = "The game without window and sound, as a server for others"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "../game/build.rs"
+
+[[bin]]
+name = "forger-server"
+path = "../../anyos/apps/forger/src/main.rs"
+test = false
+
+[features]
+default = ["native"]
+native = []
+
+[dependencies]
+anyos_std = { path = "../anyos_std" }
+libanyui_client = { path = "../libanyui_client" }
+libconf_schema = { path = "../libconf_schema" }
+libgl_client = { path = "../libgl_client" }
+libnoise = { path = "../../anyos/libs/libnoise", features = ["host"] }
+libphysics_client = { path = "../libphysics_client" }
+libsynth = { path = "../../anyos/libs/libsynth" }

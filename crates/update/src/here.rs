@@ -11,7 +11,8 @@ static READY: AtomicBool = AtomicBool::new(false);
 
 /// Whether this program can become a newer one.
 pub fn possible() -> bool {
-    OWN.and_then(tag::Tag::read).is_some() && sign::key().is_some()
+    // What is loaded is the game, which is no replacement for the server.
+    !forger_platform::role::is_server() && OWN.and_then(tag::Tag::read).is_some() && sign::key().is_some()
 }
 
 /// Look for a newer version, once. It takes a thread of its own.

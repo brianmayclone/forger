@@ -2,9 +2,9 @@
 //! that stand in for the libraries of anyOS build on this one and hold no code
 //! for a single system themselves.
 
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(feature = "screen", not(target_family = "wasm")))]
 pub mod audio;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(feature = "screen", not(target_family = "wasm")))]
 pub mod context;
 pub mod gl;
 pub mod input;
@@ -12,10 +12,11 @@ pub mod log;
 pub mod net;
 pub mod paths;
 pub mod picture;
+pub mod role;
 pub mod script;
 pub mod secret;
 pub mod stop;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(all(feature = "screen", not(target_family = "wasm")))]
 pub mod window;
 
 #[cfg(target_family = "wasm")]
@@ -23,4 +24,11 @@ pub mod window;
 pub mod audio;
 #[cfg(target_family = "wasm")]
 #[path = "web/window.rs"]
+pub mod window;
+
+#[cfg(not(any(feature = "screen", target_family = "wasm")))]
+#[path = "bare/audio.rs"]
+pub mod audio;
+#[cfg(not(any(feature = "screen", target_family = "wasm")))]
+#[path = "bare/window.rs"]
 pub mod window;

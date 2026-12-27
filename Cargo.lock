@@ -775,6 +775,7 @@ name = "forger"
 version = "0.5.0"
 dependencies = [
  "anyos_std",
+ "forger_platform",
  "libanyui_client",
  "libconf_schema",
  "libgl_client",
@@ -804,6 +805,19 @@ dependencies = [
  "sys-locale",
  "windows-sys 0.61.2",
  "winit",
+]
+
+[[package]]
+name = "forger_server"
+version = "0.5.0"
+dependencies = [
+ "anyos_std",
+ "libanyui_client",
+ "libconf_schema",
+ "libgl_client",
+ "libnoise",
+ "libphysics_client",
+ "libsynth",
 ]
 
 [[package]]

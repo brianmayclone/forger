@@ -52,9 +52,13 @@ macro_rules! println {
     ($($arg:tt)*) => ($crate::print!("{}\n", format_args!($($arg)*)));
 }
 
-/// Runs the game and gives the result for the system.
+/// Runs the game and gives the result for the system. `package` is the one of
+/// the program, the game or the server.
 #[doc(hidden)]
-pub fn start(main: fn()) -> i32 {
+pub fn start(package: &str, main: fn()) -> i32 {
+    if package == "forger_server" {
+        forger_platform::role::serve();
+    }
     forger_platform::log::catch_panics();
     let mut good = true;
     forger_update::hand_over(|| good = std::panic::catch_unwind(main).is_ok());
@@ -71,13 +75,13 @@ macro_rules! entry {
         #[cfg(target_family = "wasm")]
         #[export_name = "__main_void"]
         pub extern "C" fn __start() -> i32 {
-            $crate::start($main)
+            $crate::start(env!("CARGO_PKG_NAME"), $main)
         }
 
         #[cfg(not(target_family = "wasm"))]
         #[export_name = "main"]
         pub extern "C" fn __start(_count: i32, _args: *const *const u8) -> i32 {
-            $crate::start($main)
+            $crate::start(env!("CARGO_PKG_NAME"), $main)
         }
     };
 }

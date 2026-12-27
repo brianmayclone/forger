@@ -16,7 +16,7 @@ fn file() -> Option<&'static Mutex<File>> {
         std::fs::create_dir_all(&folder).ok()?;
         // A game beside a server on the same computer keeps its own, and an
         // order to the server is none of both.
-        let begun_as = |what: &str| std::env::args_os().any(|a| a.to_string_lossy().starts_with(what));
+        let begun_as = |what: &str| crate::role::arguments().iter().any(|a| a.starts_with(what));
         if begun_as("--tell=") {
             return None;
         }

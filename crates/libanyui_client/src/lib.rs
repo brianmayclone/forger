@@ -2,11 +2,13 @@
 //! fills, so there is exactly that.
 
 mod canvas;
+mod clipboard;
 mod events;
 mod fonts;
 mod window;
 
 pub use canvas::Canvas;
+pub use clipboard::{clipboard_get, clipboard_set};
 pub use events::{quit, run, run_once, set_timer, KeyEvent};
 pub use fonts::measure_text;
 pub use window::{EventArgs, Window};

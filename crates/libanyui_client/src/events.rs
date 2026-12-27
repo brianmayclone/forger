@@ -4,12 +4,25 @@
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
+use forger_platform::input;
 use forger_platform::window::{self, Event};
 
 pub struct KeyEvent {
     pub keycode: u32,
     pub char_code: u32,
     pub modifiers: u32,
+}
+
+impl KeyEvent {
+    /// Control, or Command on a Mac.
+    pub fn ctrl(&self) -> bool {
+        self.modifiers & input::MOD_CTRL != 0
+    }
+
+    /// AltGr selects the third character of a key and is not Alt.
+    pub fn altgr(&self) -> bool {
+        self.modifiers & input::MOD_ALTGR != 0
+    }
 }
 
 #[derive(Clone, Copy)]

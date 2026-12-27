@@ -6,6 +6,7 @@
 pub mod audio;
 #[cfg(all(feature = "screen", not(target_family = "wasm")))]
 pub mod context;
+pub mod clipboard;
 pub mod gl;
 pub mod input;
 pub mod log;

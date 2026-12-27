@@ -19,6 +19,10 @@ New:
 - **Whoever runs the server of 0.5.17 should update it now.** It forgot at every
   start what was new in research, animals, laboratories, reactors, boilers,
   Tokamaks, lifts and young trees. That is kept now.
+- Open your own world to others from the pause menu: choose how many may join,
+  ask for a password, and let people in over the internet too. One click copies
+  the invitation, Ctrl+V puts it into the page for joining (Cmd+V on a Mac).
+- The backpack fits into every window.
 - New players get a neutral name in place of the one they log in with. It can be
   changed on the page for joining.
 - A server of its own, `forger-server`, keeps a world running for others: small,

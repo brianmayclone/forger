@@ -8,7 +8,7 @@ license.workspace = true
 [features]
 # A window, OpenGL in it and sound. Servers have none of them, and then the
 # program needs no libraries for it either.
-screen = ["dep:winit", "dep:glutin", "dep:glutin-winit", "dep:raw-window-handle", "dep:cpal"]
+screen = ["dep:winit", "dep:glutin", "dep:glutin-winit", "dep:raw-window-handle", "dep:cpal", "dep:arboard"]
 
 [dependencies]
 getrandom = "0.4"
@@ -25,4 +25,5 @@ glutin = { version = "0.32", optional = true }
 glutin-winit = { version = "0.5", optional = true }
 raw-window-handle = { version = "0.6", optional = true }
 cpal = { version = "0.16", optional = true }
+arboard = { version = "3.6", optional = true, default-features = false, features = ["wayland-data-control"] }
 sys-locale = "0.3"

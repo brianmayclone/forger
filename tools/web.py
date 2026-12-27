@@ -97,7 +97,8 @@ def private(content):
 
 def build(address, program):
     if program:
-        subprocess.run(["cargo", "build", "--release", "--locked", "--target", TARGET, "-p", "forger"], cwd=ROOT, check=True, env=compiler())
+        subprocess.run(["cargo", "build", "--release", "--locked", "--target", TARGET, "-p", "forger",
+                        "--no-default-features", "--features", "native"], cwd=ROOT, check=True, env=compiler())
     for old in (OUT, LARGE):
         shutil.rmtree(old, ignore_errors=True)
     shutil.copytree(ROOT / "web", OUT)

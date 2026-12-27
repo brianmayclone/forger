@@ -16,6 +16,7 @@ use winit::window::{CursorGrabMode, Fullscreen, Window, WindowAttributes, Window
 use crate::context::Context;
 use crate::gl::Gl;
 pub use crate::input::{key_named, Event};
+use crate::input::{MOD_ALT, MOD_ALTGR, MOD_CTRL, MOD_SHIFT};
 use crate::script::{Deed, Script};
 
 fn key_of(key: &Key) -> Option<(u32, u32)> {
@@ -75,7 +76,12 @@ impl App {
         }
         let Some((key, ch)) = key_of(&event.logical_key) else { return };
         let m = self.modifiers;
-        let modifiers = m.shift_key() as u32 | (m.control_key() as u32) << 1 | (m.alt_key() as u32) << 2;
+        // On a Mac, Command does what Control does elsewhere. Windows sends
+        // AltGr as Control and Alt together.
+        let ctrl = if cfg!(target_os = "macos") { m.super_key() } else { m.control_key() };
+        let altgr = !cfg!(target_os = "macos") && ctrl && m.alt_key();
+        let of = |on: bool, bit: u32| if on { bit } else { 0 };
+        let modifiers = of(m.shift_key(), MOD_SHIFT) | of(ctrl, MOD_CTRL) | of(m.alt_key(), MOD_ALT) | of(altgr, MOD_ALTGR);
         self.events.push_back(Event::Key { down, key, ch, modifiers });
     }
 

@@ -1,5 +1,11 @@
 //! What a person does, the same on every system.
 
+/// What is held together with a key, numbered as in libanyui.
+pub const MOD_SHIFT: u32 = 1;
+pub const MOD_CTRL: u32 = 2;
+pub const MOD_ALT: u32 = 4;
+pub const MOD_ALTGR: u32 = 16;
+
 /// Keys as libanyui numbers them. Others have the number of their letter.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {

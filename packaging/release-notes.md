@@ -14,9 +14,21 @@ the game itself.
 
 New:
 
+- The figures of the night keep away from light and houses, and the first
+  nights of a new world are quiet.
+- Campfires keep burning after a saved game is opened again, with the food on
+  the spit.
+- The camera no longer ends up inside the train in tight tunnels.
+- Steep rock shows no dark wedges, and snow and grass creep over the edges of
+  old village paths.
+- **The game finds its own updates reliably.** 0.5.17 and 0.5.18 on Linux and
+  macOS may need several starts until they have this version.
+
+New since 0.5.17:
+
 - Play the campaign together, on a server of its own: `story = yes` in
   `server.conf` before the world is made.
-- **Whoever runs the server of 0.5.17 should update it now.** It forgot at every
+- **Whoever still runs the server of 0.5.17 should update it.** It forgot at every
   start what was new in research, animals, laboratories, reactors, boilers,
   Tokamaks, lifts and young trees. That is kept now.
 - Open your own world to others from the pause menu: choose how many may join,
@@ -52,7 +64,8 @@ background and run from the next start on. This was tried on Linux and Windows
 on ARM, not yet on Windows x64 and macOS. If you have an older version, please
 install this one by hand once.
 
-To play together, everybody needs this version. Saved worlds stay usable.
+This version and 0.5.18 play together. Whoever has an older one needs to update.
+Saved worlds stay usable.
 
 An early version, see the
 [state](https://github.com/brianmayclone/forger#state) of every system.

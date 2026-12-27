@@ -1,0 +1,47 @@
+[Unit]
+Description=Forger server
+Documentation=https://github.com/brianmayclone/forger/blob/main/docs/server.md
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+User=forger-server
+Environment=HOME=/var/lib/forger-server
+ExecStart=/usr/bin/forger-server
+Restart=on-failure
+RestartSec=10
+# It saves the world first.
+TimeoutStopSec=30
+StateDirectory=forger-server
+StateDirectoryMode=0700
+UMask=0077
+
+# The server needs its own folder and the network, nothing else.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectControlGroups=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+MemoryMax=2G
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

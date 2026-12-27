@@ -15,6 +15,12 @@ pub fn is_server() -> bool {
     SERVER.load(Ordering::Relaxed)
 }
 
+/// Whether this is about the service of Windows: to be it, or with `--tell` to
+/// give it orders.
+pub fn is_service() -> bool {
+    cfg!(windows) && is_server() && std::env::args_os().any(|a| a == "--service")
+}
+
 /// Everything after the name of the program. The server needs no `--server`,
 /// it can do nothing else but give orders to one that runs.
 pub fn arguments() -> Vec<String> {

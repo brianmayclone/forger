@@ -73,8 +73,8 @@ jobs:
           path: |
             dist/*.exe
             dist/*.deb
+            dist/*.zip
             dist/*.tar.gz
-            dist/forger-play.zip
             dist/ANYOS-COMMIT.txt
           compression-level: 0
           retention-days: 7
@@ -131,7 +131,7 @@ jobs:
           tag=$FORGER_TAG
           cd files
           commit=$(cat ANYOS-COMMIT.txt); rm ANYOS-COMMIT.txt
-          test "$(ls *.exe *.deb *.dmg *-update.tar.gz forger-linux-x64.tar.gz forger-play.zip | wc -l)" = 9
+          test "$(ls *.exe *.deb *.dmg *-update.tar.gz forger-linux-x64.tar.gz forger-play.zip forger-server-*.zip forger-server-*.tar.gz | wc -l)" = 14
           sha256sum * > SHA256SUMS.txt
           # Without a signature nobody would get this version by itself.
           printf '%s\n' "$UPDATE_KEY" | python3 ../tools/sign_update.py "$tag"

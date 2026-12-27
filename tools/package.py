@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 try:
     import tomllib
 except ImportError:  # Python before 3.11
@@ -98,7 +99,7 @@ def debian(files, name):
     ]:
         new.parent.mkdir(parents=True, exist_ok=True)
         shutil.copytree(old, new) if old.is_dir() else shutil.copy2(old, new)
-    for path in root.rglob("*"):
+    for path in [root, *root.rglob("*")]:
         path.chmod(0o755 if path.is_dir() or path.name == "forger" and path.parent.name == "bin" else 0o644)
     size = sum(f.stat().st_size for f in root.rglob("*") if f.is_file()) // 1024
     (root / "DEBIAN").mkdir()
@@ -114,6 +115,67 @@ Depends: libc6 (>= 2.35), libgcc-s1, libasound2t64 | libasound2, libgl1, libegl1
 Description: voxel game of anyOS
  Build, craft and explore, alone or with others in the local network.
 """)
+    subprocess.run(["dpkg-deb", "--root-owner-group", "--build", root, DIST / f"{name}.deb"], check=True, stdout=subprocess.DEVNULL)
+    shutil.rmtree(root)
+
+
+def server(target, system, arch):
+    """The program without a window, and what makes it a service."""
+    name = f"forger-server-{system}-{arch}"
+    folder = DIST / name
+    folder.mkdir()
+    exe = "forger-server.exe" if system == "windows" else "forger-server"
+    shutil.copy2(program(target, exe), folder)
+    shutil.copy2(ROOT / "docs" / "server.md", folder / "README.md")
+    papers(folder)
+    helpers = {"windows": ["install-service.cmd", "uninstall-service.cmd"], "macos": ["install-service.sh"], "linux": ["forger-server.service"]}
+    for helper in helpers[system]:
+        shutil.copy2(PACKAGING / "server" / helper, folder)
+    if system == "windows":
+        with zipfile.ZipFile(DIST / f"{name}.zip", "w", zipfile.ZIP_DEFLATED) as pack:
+            for file in sorted(folder.iterdir()):
+                pack.write(file, f"{name}/{file.name}")
+        return
+    if system == "macos":
+        subprocess.run(["codesign", "--force", "--sign", "-", folder / exe], check=True)
+    with tarfile.open(DIST / f"{name}.tar.gz", "w:gz") as pack:
+        pack.add(folder, name)
+    if system == "linux":
+        server_debian(folder, name)
+
+
+def server_debian(files, name):
+    root = DIST / f"{name}-deb"
+    doc = root / "usr" / "share" / "doc" / "forger-server"
+    for old, new in [
+        (files / "forger-server", root / "usr" / "bin" / "forger-server"),
+        (files / "forger-server.service", root / "usr" / "lib" / "systemd" / "system" / "forger-server.service"),
+        (PACKAGING / "server" / "sysusers.conf", root / "usr" / "lib" / "sysusers.d" / "forger-server.conf"),
+        (files / "LICENSE", doc / "copyright"),
+        *((files / paper, doc / paper) for paper in ["README.md", "THIRD-PARTY-LICENSES.txt", "ANYOS-COMMIT.txt"]),
+    ]:
+        new.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(old, new)
+    (root / "DEBIAN").mkdir()
+    for script in ["postinst", "prerm"]:
+        shutil.copy2(PACKAGING / "server" / script, root / "DEBIAN")
+    for path in [root, *root.rglob("*")]:
+        path.chmod(0o755 if path.is_dir() or path.parent.name in ["bin", "DEBIAN"] else 0o644)
+    size = sum(f.stat().st_size for f in root.rglob("*") if f.is_file()) // 1024
+    (root / "DEBIAN" / "control").write_text(f"""Package: forger-server
+Version: {VERSION}
+Architecture: amd64
+Maintainer: anyOS contributors <anyos@developers.invalid>
+Installed-Size: {size}
+Section: games
+Priority: optional
+Homepage: https://github.com/brianmayclone/forger
+Depends: libc6 (>= 2.35), libgcc-s1, systemd
+Description: server for the voxel game Forger
+ Keeps a world running for others, without window and sound. The service is
+ started with: systemctl enable --now forger-server
+""")
+    (root / "DEBIAN" / "control").chmod(0o644)
     subprocess.run(["dpkg-deb", "--root-owner-group", "--build", root, DIST / f"{name}.deb"], check=True, stdout=subprocess.DEVNULL)
     shutil.rmtree(root)
 
@@ -170,10 +232,12 @@ def main():
     # Without the version, so links to the newest release stay the same.
     name = f"forger-{system}-{arch}"
     DIST.mkdir(exist_ok=True)
-    for old in DIST.glob(f"{name}*"):
+    names = [f"{name}*", f"forger-server-{system}-{arch}*"]
+    for old in [f for n in names for f in DIST.glob(n)]:
         shutil.rmtree(old) if old.is_dir() else old.unlink()
     pack(target, name)
-    for made in sorted(f for f in DIST.glob(f"{name}*") if f.is_file()):
+    server(target, system, arch)
+    for made in sorted(f for n in names for f in DIST.glob(n) if f.is_file()):
         print(f"{made.name}: {made.stat().st_size / 1e6:.1f} MB")
 
 

@@ -60,6 +60,17 @@ pub fn start(package: &str, main: fn()) -> i32 {
         forger_platform::role::serve();
     }
     forger_platform::log::catch_panics();
+    #[cfg(windows)]
+    if forger_platform::role::is_service() && !std::env::args().any(|a| a.starts_with("--tell=")) {
+        static MAIN: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+        let _ = MAIN.set(main);
+        let work = || MAIN.get().is_some_and(|main| std::panic::catch_unwind(main).is_ok());
+        if !forger_platform::service::run(work) {
+            forger_platform::say!("--service is for Windows itself, see install-service.cmd");
+            return 1;
+        }
+        return 0;
+    }
     let mut good = true;
     forger_update::hand_over(|| good = std::panic::catch_unwind(main).is_ok());
     if good { 0 } else { 1 }

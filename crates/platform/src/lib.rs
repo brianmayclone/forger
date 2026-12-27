@@ -15,6 +15,8 @@ pub mod picture;
 pub mod role;
 pub mod script;
 pub mod secret;
+#[cfg(windows)]
+pub mod service;
 pub mod stop;
 #[cfg(all(feature = "screen", not(target_family = "wasm")))]
 pub mod window;

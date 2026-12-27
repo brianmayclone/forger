@@ -5,6 +5,11 @@ use std::sync::OnceLock;
 
 /// The folder of the user with forward slashes, as the game joins paths.
 pub fn home() -> Option<String> {
+    if crate::role::is_service() {
+        // Its account has no folder of a user.
+        let all = PathBuf::from(std::env::var_os("ProgramData")?).join("Forger Server");
+        return Some(all.to_str()?.replace('\\', "/"));
+    }
     let home = std::env::var_os("HOME").filter(|h| !h.is_empty()).or_else(|| std::env::var_os("USERPROFILE"))?;
     Some(PathBuf::from(home).to_str()?.replace('\\', "/"))
 }

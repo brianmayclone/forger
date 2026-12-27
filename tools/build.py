@@ -23,7 +23,9 @@ def main():
         if "windows" in target:
             flags += ["-C", "target-feature=+crt-static"]
         env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags))
-        subprocess.run(["cargo", "build", "--release", "--locked", "--target", target], cwd=ROOT, env=env, check=True)
+        # One after the other: together the server would get the window, too.
+        for package in ["forger", "forger_server"]:
+            subprocess.run(["cargo", "build", "--release", "--locked", "--target", target, "-p", package], cwd=ROOT, env=env, check=True)
 
 
 if __name__ == "__main__":

@@ -14,6 +14,12 @@ pub fn wished() -> bool {
     WISHED.load(Ordering::Relaxed)
 }
 
+/// The same wish from elsewhere, see `service`.
+#[cfg(windows)]
+pub fn wish() {
+    WISHED.store(true, Ordering::Relaxed);
+}
+
 /// The second time the signal ends the program at once.
 #[cfg(unix)]
 fn listen() {

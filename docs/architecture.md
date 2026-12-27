@@ -41,6 +41,9 @@ does that at the start.
 | `paths`, `log` | folders and `forger.log` |
 | `secret` | strong random numbers, files only their owner may read |
 | `stop` | Ctrl+C, signals and the end of the session, for servers |
+| `role` | whether this is the game or the server |
+| `service` | the server as a service of Windows |
+| `bare` | stands in for window and sound in the server |
 | `script`, `picture` | input from a file and pictures, for tests |
 
 The window belongs to the main thread, as macOS demands. Events are collected

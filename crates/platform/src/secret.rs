@@ -46,6 +46,11 @@ fn close(path: &Path) -> Result<()> {
 /// whatever the folder says.
 #[cfg(windows)]
 fn close(path: &Path) -> Result<()> {
+    if crate::role::is_service() {
+        // The folder of the service is closed already. An administrator who
+        // gives an order must not lock the service out of the file.
+        return Ok(());
+    }
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Foundation::LocalFree;
     use windows_sys::Win32::Security::Authorization::{ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1};

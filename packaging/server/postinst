@@ -1,0 +1,8 @@
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemd-sysusers forger-server.conf
+    systemctl daemon-reload
+    # A server that runs takes the new version. A new one waits for its owner.
+    systemctl try-restart forger-server.service
+fi

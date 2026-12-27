@@ -182,6 +182,12 @@ pub fn shadow_get_map_size() -> u32 {
     SIZE
 }
 
+/// The game may wish for a finer map. The size is fixed here, so the answer is
+/// always the one in use.
+pub fn shadow_set_map_size(_size: u32) -> u32 {
+    shadow_get_map_size()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

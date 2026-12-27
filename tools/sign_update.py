@@ -4,7 +4,8 @@
     tools/sign_update.py TAG < PRIVATE-KEY.pem
 
 Reads SHA256SUMS.txt here and writes update.txt, which begins with the tag,
-and update.sig. Checks them against packaging/update-key.txt as the game does.
+and update.sig. The server stays out: games up to 0.5.18 would take its archive
+for their own every other time. Checks them against packaging/update-key.txt as the game does.
 """
 import pathlib
 import subprocess
@@ -18,7 +19,8 @@ HEAD = bytes.fromhex("302a300506032b6570032100")
 
 def main():
     listing = pathlib.Path("update.txt")
-    listing.write_text(sys.argv[1] + "\n" + pathlib.Path("SHA256SUMS.txt").read_text())
+    files = pathlib.Path("SHA256SUMS.txt").read_text().splitlines()
+    listing.write_text("\n".join([sys.argv[1], *(f for f in files if "forger-server-" not in f)]) + "\n")
     public = next(l for l in PUBLIC.read_text().splitlines() if l and not l.startswith("#"))
     with tempfile.TemporaryDirectory() as work:
         key, check = pathlib.Path(work, "key.pem"), pathlib.Path(work, "public.der")

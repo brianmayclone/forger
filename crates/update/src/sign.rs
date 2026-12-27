@@ -44,7 +44,8 @@ impl List {
         Ok(Self(lines.filter_map(line).collect()))
     }
 
-    /// The archive for this system.
+    /// The archive of the game for this system. A release holds more than that,
+    /// such as the server, which has nearly the same name.
     pub fn archive(&self) -> Option<(&str, &[u8; 32])> {
         let system = match std::env::consts::OS {
             "macos" => "macos",
@@ -53,7 +54,7 @@ impl List {
         };
         let arch = if cfg!(target_arch = "aarch64") { "arm64" } else { "x64" };
         let part = format!("-{system}-{arch}");
-        self.0.iter().find(|(name, _)| name.contains(&part) && name.ends_with(".tar.gz") && !name.contains(['/', '\\'])).map(|(n, s)| (n.as_str(), s))
+        self.0.iter().find(|(name, _)| name.contains(&part) && !name.contains("server") && name.ends_with(".tar.gz") && !name.contains(['/', '\\'])).map(|(n, s)| (n.as_str(), s))
     }
 }
 
@@ -74,6 +75,13 @@ mod tests {
             assert_eq!(list.archive().unwrap(), ("forger-1.0.0-linux-x64.tar.gz", &[0xab; 32]));
         }
         assert!(read(&text, "v1.0.1").is_err());
+
+        // The order is another one every time, so one look proves nothing.
+        let names = ["forger-linux-x64.tar.gz", "forger-macos-arm64-update.tar.gz", "forger-windows-x64-update.tar.gz", "forger-windows-arm64-update.tar.gz", "forger-server-linux-x64.tar.gz", "forger-server-macos-arm64.tar.gz"];
+        for _ in 0..50 {
+            let list = List(names.iter().map(|n| (n.to_string(), [1; 32])).collect());
+            assert!(list.archive().is_none_or(|(name, _)| !name.contains("server")));
+        }
         assert!(read(&text.replace("ab", "ac"), "v1.0.0").is_err());
         let other = KeyPair::from_seed(Seed::new([8; 32]));
         assert!(List::read(&other.pk, text.as_bytes(), signature.as_ref(), "v1.0.0").is_err());

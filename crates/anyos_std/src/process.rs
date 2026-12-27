@@ -1,3 +1,5 @@
+use std::process::Child;
+use std::sync::Mutex;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -34,7 +36,23 @@ pub fn yield_cpu() {
 /// Starts this game once more, it knows no other program.
 pub fn spawn_here(_path: &str, args: &str) -> u32 {
     let start = std::env::current_exe().and_then(|p| std::process::Command::new(p).args(args.split_whitespace().skip(1)).spawn());
-    start.map_or(u32::MAX, |child| child.id())
+    start.map_or(u32::MAX, |child| {
+        let id = child.id();
+        if let Ok(mut all) = CHILDREN.lock() {
+            all.push(child);
+        }
+        id
+    })
+}
+
+static CHILDREN: Mutex<Vec<Child>> = Mutex::new(Vec::new());
+
+/// Ends a program from `spawn_here` at once. Others are none of our business.
+pub fn kill(id: u32) -> u32 {
+    let Ok(mut all) = CHILDREN.lock() else { return u32::MAX };
+    let Some(at) = all.iter().position(|child| child.id() == id) else { return u32::MAX };
+    let mut child = all.swap_remove(at);
+    child.kill().and_then(|_| child.wait()).map_or(u32::MAX, |_| 0)
 }
 
 /// A thread that goes on when this is dropped.

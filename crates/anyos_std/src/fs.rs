@@ -69,7 +69,9 @@ pub fn write_bytes(path: &str, data: &[u8]) -> Result<()> {
     let written = File::create(&name).and_then(|mut file| {
         secret::protect_like(&path, name.as_ref())?;
         file.write_all(data)?;
-        file.sync_all()
+        // This may take a second on a busy disk. An empty file has nothing
+        // that could get lost.
+        if data.is_empty() { Ok(()) } else { file.sync_all() }
     });
     let done = written.and_then(|_| std::fs::rename(&name, &path));
     if let Err(e) = &done {

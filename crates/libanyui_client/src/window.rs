@@ -13,6 +13,7 @@ impl Window {
     pub fn new(title: &str, _x: i32, _y: i32, width: u32, height: u32) -> Self {
         if let Err(why) = forger_platform::window::open(title, width, height) {
             forger_platform::say!("no window: {why}");
+            forger_platform::log::flush();
             std::process::exit(1);
         }
         crate::canvas::fit();

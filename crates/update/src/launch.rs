@@ -181,6 +181,8 @@ fn start(program: &std::path::Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt;
+        // Threads end here, also the one that writes the log.
+        forger_platform::log::flush();
         let why = newer.exec();
         forger_platform::say!("the newer version does not start: {why}");
         false

@@ -17,6 +17,7 @@ pub fn args(buf: &mut [u8]) -> &str {
 
 /// Ends the program at once.
 pub fn exit(code: u32) -> ! {
+    forger_platform::log::flush();
     std::process::exit(code as i32)
 }
 

@@ -92,6 +92,7 @@ pub fn run_once() -> bool {
     if !open {
         // Closed while the game still loads.
         window::shut();
+        forger_platform::log::flush();
         std::process::exit(0);
     }
     open

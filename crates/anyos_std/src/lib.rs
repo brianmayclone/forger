@@ -56,6 +56,12 @@ macro_rules! println {
 /// the program, the game or the server.
 #[doc(hidden)]
 pub fn start(package: &str, main: fn()) -> i32 {
+    let result = run(package, main);
+    forger_platform::log::flush();
+    result
+}
+
+fn run(package: &str, main: fn()) -> i32 {
     if package == "forger_server" {
         forger_platform::role::serve();
     }

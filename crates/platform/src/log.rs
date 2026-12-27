@@ -3,11 +3,12 @@
 
 use std::fs::File;
 use std::io::Write;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 fn file() -> Option<&'static Mutex<File>> {
-    // A browser has a console for that.
-    if cfg!(target_family = "wasm") {
+    // A browser has a console for that, and tests are not about the user.
+    if cfg!(any(target_family = "wasm", test)) {
         return None;
     }
     static LOG: OnceLock<Option<Mutex<File>>> = OnceLock::new();
@@ -26,12 +27,82 @@ fn file() -> Option<&'static Mutex<File>> {
     .as_ref()
 }
 
-pub fn write(text: std::fmt::Arguments) {
-    let _ = std::io::stdout().lock().write_fmt(text);
+/// Lines that are not written yet. A busy disk keeps a line waiting for a
+/// second or more, and neither the game nor a server may stand still for that.
+#[derive(Default)]
+struct Waiting {
+    text: String,
+    /// The writer has taken lines and is not done with them.
+    writing: bool,
+    /// Whether there is a writer: not yet, yes, or it could not start.
+    writer: Option<bool>,
+    lost: usize,
+}
+
+static WAITING: Mutex<Waiting> = Mutex::new(Waiting { text: String::new(), writing: false, writer: None, lost: 0 });
+static NEWS: Condvar = Condvar::new();
+/// More than this is only kept if the disk stands still for long.
+const ROOM: usize = 1 << 20;
+
+fn waiting() -> MutexGuard<'static, Waiting> {
+    WAITING.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn put(text: &str) {
+    let _ = std::io::stdout().lock().write_all(text.as_bytes());
     if let Some(file) = file() {
-        if let Ok(mut file) = file.lock() {
-            let _ = file.write_fmt(text);
+        let _ = file.lock().unwrap_or_else(PoisonError::into_inner).write_all(text.as_bytes());
+    }
+}
+
+fn work() {
+    let mut all = waiting();
+    loop {
+        while all.text.is_empty() {
+            all = NEWS.wait(all).unwrap_or_else(PoisonError::into_inner);
         }
+        let mut text = std::mem::take(&mut all.text);
+        let lost = std::mem::take(&mut all.lost);
+        all.writing = true;
+        drop(all);
+        if lost > 0 {
+            text.push_str(&format!("forger: {lost} reports are missing here, the disk was too slow\n"));
+        }
+        put(&text);
+        all = waiting();
+        all.writing = false;
+        NEWS.notify_all();
+    }
+}
+
+pub fn write(text: std::fmt::Arguments) {
+    if cfg!(target_family = "wasm") {
+        return put(&text.to_string());
+    }
+    let text = text.to_string();
+    let mut all = waiting();
+    let writer = all.writer.unwrap_or_else(|| std::thread::Builder::new().name("log".into()).spawn(work).is_ok());
+    all.writer = Some(writer);
+    if !writer {
+        drop(all);
+        return put(&text);
+    }
+    if all.text.len() + text.len() > ROOM {
+        all.lost += 1;
+    } else {
+        all.text.push_str(&text);
+    }
+    NEWS.notify_all();
+}
+
+/// Waits until everything is written, before the program ends. A disk that
+/// does not answer is not waited for longer than this.
+pub fn flush() {
+    let end = Instant::now() + Duration::from_secs(5);
+    let mut all = waiting();
+    while all.writer == Some(true) && (all.writing || !all.text.is_empty()) {
+        let Some(left) = end.checked_duration_since(Instant::now()) else { return };
+        all = NEWS.wait_timeout(all, left).unwrap_or_else(PoisonError::into_inner).0;
     }
 }
 
@@ -45,6 +116,20 @@ pub fn catch_panics() {
     let usual = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
         write(format_args!("forger: stopped: {info}\n"));
+        flush();
         usual(info);
     }));
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    #[test]
+    fn nothing_is_left_after_a_flush() {
+        for i in 0..1000 {
+            crate::say!("line {i}");
+        }
+        super::flush();
+        let all = super::waiting();
+        assert!(all.text.is_empty() && !all.writing && all.lost == 0);
+    }
 }

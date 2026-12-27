@@ -44,6 +44,8 @@ unsafe extern "system" fn main(_count: u32, _arguments: *mut *mut u16) {
     HANDLE.store(handle, Ordering::Release);
     tell(SERVICE_RUNNING, 0);
     let good = WORK.get().is_some_and(|work| work());
+    // Windows may end the program right after this.
+    crate::log::flush();
     tell(SERVICE_STOPPED, if good { 0 } else { 1 });
 }
 

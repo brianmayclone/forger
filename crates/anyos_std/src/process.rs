@@ -17,6 +17,11 @@ pub fn sleep(ms: u32) {
     std::thread::sleep(Duration::from_millis(ms as u64));
 }
 
+/// Whether somebody wants this program to save and end.
+pub fn stop_requested() -> bool {
+    forger_platform::stop::wished()
+}
+
 pub fn yield_cpu() {
     std::thread::yield_now();
 }

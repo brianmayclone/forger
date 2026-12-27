@@ -13,6 +13,8 @@ pub mod net;
 pub mod paths;
 pub mod picture;
 pub mod script;
+pub mod secret;
+pub mod stop;
 #[cfg(not(target_family = "wasm"))]
 pub mod window;
 

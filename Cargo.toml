@@ -1,6 +1,8 @@
 [workspace]
 resolver = "2"
 members = ["crates/*"]
+# What comes from anyOS is no part of this, nor is what it is tested with.
+exclude = ["anyos"]
 
 [workspace.package]
 version = "0.5.0"

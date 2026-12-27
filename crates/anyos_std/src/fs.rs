@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::{Read, Result, Write};
 use std::sync::{Mutex, OnceLock};
 
-use forger_platform::paths::real;
+use forger_platform::{paths::real, secret};
 
 const FAILED: u32 = u32::MAX;
 
@@ -51,12 +51,23 @@ pub fn read_to_vec(path: &str) -> Result<Vec<u8>> {
     std::fs::read(real(path))
 }
 
-/// The old content stays until the new one is complete.
+/// Without rights for others the file is for the own user alone. More is not
+/// needed here. Returns 0 on success.
+pub fn chmod_unix(path: &str, bits: u16) -> u32 {
+    if bits & 0o077 != 0 {
+        return FAILED;
+    }
+    secret::keep_private(&real(path)).map_or(FAILED, |_| 0)
+}
+
+/// The old content stays until the new one is complete. Who may read the file
+/// stays as it was.
 pub fn write_bytes(path: &str, data: &[u8]) -> Result<()> {
     let path = real(path);
     let mut name = path.clone().into_os_string();
     name.push(".new");
     let written = File::create(&name).and_then(|mut file| {
+        secret::protect_like(&path, name.as_ref())?;
         file.write_all(data)?;
         file.sync_all()
     });
@@ -66,4 +77,29 @@ pub fn write_bytes(path: &str, data: &[u8]) -> Result<()> {
         let _ = std::fs::remove_file(&name);
     }
     done
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_secret_stays_one() {
+        let path = std::env::temp_dir().join(format!("forger-secret-{}", std::process::id()));
+        let name = path.to_str().unwrap();
+        let rights = || std::fs::metadata(name).unwrap().permissions().mode() & 0o777;
+        super::write_bytes(name, b"").unwrap();
+        assert_eq!(super::chmod_unix(name, 0o600), 0);
+        super::write_bytes(name, b"key").unwrap();
+        assert_eq!((rights(), super::read_to_vec(name).unwrap()), (0o600, b"key".to_vec()));
+        std::fs::remove_file(name).unwrap();
+        // Also if another program did it, or this one the last time.
+        let name = &format!("{name}-other");
+        let rights = || std::fs::metadata(name).unwrap().permissions().mode() & 0o777;
+        super::write_bytes(name, b"").unwrap();
+        std::fs::set_permissions(name, std::fs::Permissions::from_mode(0o640)).unwrap();
+        super::write_bytes(name, b"new").unwrap();
+        assert_eq!(rights(), 0o640);
+        std::fs::remove_file(name).unwrap();
+    }
 }

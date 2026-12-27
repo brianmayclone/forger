@@ -3,6 +3,9 @@
 
 extern crate alloc;
 
+#[path = "../../../anyos/libs/stdlib/src/catalog.rs"]
+#[allow(clippy::all, dead_code)]
+pub mod catalog;
 #[path = "../../../anyos/libs/stdlib/src/collections/mod.rs"]
 #[allow(clippy::all)]
 pub mod collections;

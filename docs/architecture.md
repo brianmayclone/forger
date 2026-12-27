@@ -39,6 +39,8 @@ does that at the start.
 | `audio` | 48 kHz stereo to the sound device (cpal) |
 | `net` | TCP and UDP |
 | `paths`, `log` | folders and `forger.log` |
+| `secret` | strong random numbers, files only their owner may read |
+| `stop` | Ctrl+C, signals and the end of the session, for servers |
 | `script`, `picture` | input from a file and pictures, for tests |
 
 The window belongs to the main thread, as macOS demands. Events are collected

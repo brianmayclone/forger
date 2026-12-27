@@ -21,9 +21,13 @@ New:
   itself.
 - Games together are encrypted. Guests connect again by themselves after a
   break, and the game says which side has the older version.
+- Several players sleep through the night together. You see who lies in bed, and
+  the night passes when enough sleep. Whoever walks gets up again. After an
+  accident everybody comes back to their own bed.
+- People, animals and helpers were drawn inside out. Now you see their front.
 - Electric high-speed trains with overhead wire, masts and substations.
 - Lighthouses, and eight side tasks.
-- Land loads faster, and saving no longer stops the game for a moment.
+- Land loads faster, and saving or a busy disk no longer stops the game.
 - You can [play in the browser](https://get-anyos.com/forger/play/). It is
   still a test version without ray tracing and without games together.
   `forger-play.zip` holds its files.

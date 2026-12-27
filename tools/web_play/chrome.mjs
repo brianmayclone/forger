@@ -5,6 +5,8 @@ import { launch, connect, CODES, letter } from "./common.mjs";
 export async function open({ program, profile, width, height, scale, fingers, flags, say }) {
   const { process, address } = await launch(program ?? "google-chrome", [
     "--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, `--window-size=${width},${height}`, "--no-first-run", "--no-default-browser-check",
+    // Chrome loads nothing while the keyring of the user is locked, and trials have no business there.
+    "--password-store=basic",
     "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--mute-audio", "--disable-background-networking", "--disable-sync", ...flags, "about:blank",
   ]);
   const page = (await (await fetch(`http://127.0.0.1:${new URL(address).port}/json`)).json()).find((t) => t.type === "page");

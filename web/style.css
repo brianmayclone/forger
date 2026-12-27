@@ -9,6 +9,10 @@ html, body { height: 100%; overflow: hidden; background: #14110f; color: #e9e2d8
 #keep { position: absolute; right: calc(16px + env(safe-area-inset-right)); bottom: calc(16px + env(safe-area-inset-bottom)); display: flex; gap: 10px; }
 #keep button { font: 600 14px Inter, system-ui, sans-serif; color: #fff; background: #242b32e0; border: 1px solid #fff3; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
 #keep button:hover { background: #323b44; }
+#full { position: absolute; top: calc(12px + env(safe-area-inset-top)); right: calc(12px + env(safe-area-inset-right)); display: grid; place-items: center; width: 40px; height: 40px; padding: 0; color: #fff; background: #14181c80; border: 1px solid #fff3; border-radius: 10px; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+#full:hover { background: #323b44; }
+#full svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.touch #full { width: 46px; height: 46px; border-radius: 14px; }
 #version { margin-top: -14px; font-size: 14px; color: #b9afa2; }
 #bar { width: min(280px, 70vw); height: 6px; border-radius: 3px; background: #0008; overflow: hidden; }
 #bar i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(#ffc45a, #f0802a); transition: width .15s; }

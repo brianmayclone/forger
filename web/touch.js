@@ -35,8 +35,12 @@ const ICONS = {
   whistle: line("M4 10h9l7-3v10l-7-3H4zM8 14v4"),
   uncouple: line("M4 12h5M15 12h5M9 8v8M15 8v8"),
   close: line("m6 6 12 12M18 6 6 18"),
+  full: line("M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"),
+  window: line("M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"),
   write: line("M3 7h18v10H3zM7 10h.1M11 10h.1M15 10h.1M8 14h8"),
 };
+
+export const icon = (name) => `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`;
 
 /// Phones and tablets. Computers with a touch screen have a mouse as well.
 export function mobile() {
@@ -53,8 +57,9 @@ const playing = (s) => s & WORLD && !(s & (BAG | WRITES | READS));
 
 export class Touch {
   /// `place` turns a position on the page into one of the picture.
-  constructor(root, stage, event, place) {
-    Object.assign(this, { root, stage, event, place });
+  /// `full` changes to the whole screen and back, if the browser can.
+  constructor(root, stage, event, place, full) {
+    Object.assign(this, { root, stage, event, place, full });
     this.state = 0;
     /// Fingers on the picture by their number.
     this.fingers = new Map();
@@ -62,7 +67,7 @@ export class Touch {
     this.build();
     for (const [what, work] of [["pointerdown", this.begin], ["pointermove", this.move], ["pointerup", this.end], ["pointercancel", this.end]]) stage.addEventListener(what, work.bind(this));
     // iPhones would zoom, select or scroll otherwise.
-    for (const what of ["touchstart", "touchmove", "gesturestart", "dblclick"]) document.addEventListener(what, (e) => e.target !== this.text && e.preventDefault(), { passive: false });
+    for (const what of ["touchstart", "touchmove", "gesturestart", "dblclick"]) document.addEventListener(what, (e) => e.target !== this.text && !e.target.closest?.("#keep, #full, #card") && e.preventDefault(), { passive: false });
   }
 
   build() {
@@ -77,8 +82,8 @@ export class Touch {
     const button = (parent, name, shown, down, up) => {
       const b = add(parent, "button", name);
       b.type = "button";
-      b.ariaLabel = words.touch[name];
-      b.innerHTML = `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`;
+      b.ariaLabel = words.touch[name] ?? words[name];
+      b.innerHTML = icon(name);
       this.press(b, down, up);
       this.buttons.push([b, shown]);
       return b;
@@ -100,6 +105,11 @@ export class Touch {
     extra("toss", () => true, "q");
     extra("talk", (s) => s & ONLINE, "t");
     this.fly = extra("fly", (s) => s & MAY_FLY, "g");
+    // On release, as browsers ask for a finished touch.
+    if (this.full) this.whole = button(this.extra, "full", playing, null, () => {
+      this.fold(false);
+      this.full();
+    });
     button(this.hand, "whistle", (s) => playing(s) && s & ENGINE, tap("h"));
     button(this.hand, "uncouple", (s) => playing(s) && s & ENGINE, tap("x"));
     button(this.hand, "view", (s) => playing(s) && s & SEAT, tap("v"));

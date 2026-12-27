@@ -165,11 +165,11 @@ async function start() {
   game.postMessage({ ...common, saved: saved.files, canvas, debug: query.has("debug"), time: query.get("time"), touch: fingers, level: localStorage.getItem(LEVEL) }, [canvas]);
 
   new ResizeObserver(() => fit(control, needs)).observe(stage);
-  const input = new Input(stage, (events) => game.postMessage(events), () => [control[WIDTH], control[HEIGHT]], $("hint"), fingers ? $("touch") : null);
+  const input = new Input(stage, (events) => game.postMessage(events), () => [control[WIDTH], control[HEIGHT]], $("hint"), fingers ? $("touch") : null, $("full"));
   const over = (text, button, details) => {
     input.capture(false);
     [game, ...threads].forEach((w) => w.terminate());
-    $("touch").hidden = $("keep").hidden = true;
+    $("touch").hidden = $("keep").hidden = $("full").hidden = true;
     if (document.fullscreenElement) document.exitFullscreen();
     say(text, button, details);
   };
@@ -238,8 +238,11 @@ async function start() {
     },
     situation({ situation }) {
       $("keep").hidden = !(situation & 4096);
+      // In a world the mouse is caught, and fingers find it under "More".
+      const plays = (situation & 9) === 1;
+      input.corner(!plays);
       if (!fingers) return;
-      needs = situation & 2048 ? NEEDS.bag : (situation & 9) === 1 ? NEEDS.world : NEEDS.page;
+      needs = situation & 2048 ? NEEDS.bag : plays ? NEEDS.world : NEEDS.page;
       fit(control, needs);
       input.touch.situation(situation);
     },

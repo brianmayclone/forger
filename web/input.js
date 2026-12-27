@@ -1,8 +1,11 @@
 // Keyboard and mouse.
 
 import { NAMED, KEY_UP, KEY_DOWN, RELEASE, PRESS, PLACE, WAY, WHEEL, BLUR, FULL, AWAY } from "./events.js";
-import { Touch } from "./touch.js";
+import { Touch, icon } from "./touch.js";
+import { words } from "./words.js";
 
+/// Not on iPhones, and an app on the home screen has the whole screen already.
+const CAN = document.fullscreenEnabled && !matchMedia("(display-mode: fullscreen)").matches;
 const BUTTONS = [1, 3, 2];
 
 function numbers(key) {
@@ -23,8 +26,9 @@ function held(e) {
 export class Input {
   /// `send` gets lists of events. `points` is the size of the picture.
   /// `fingers` is the place for the buttons on phones, or nothing.
-  constructor(stage, send, points, hint, fingers) {
-    Object.assign(this, { stage, points, hint });
+  /// `whole` is the button for the whole screen in the menus.
+  constructor(stage, send, points, hint, fingers, whole) {
+    Object.assign(this, { stage, points, hint, whole });
     this.waiting = [];
     this.send = send;
     /// The game wants the mouse for itself.
@@ -33,7 +37,13 @@ export class Input {
     this.rest = [0, 0];
     this.down = new Map();
     this.left = 0;
-    if (fingers) this.touch = new Touch(fingers, stage, (...one) => this.event(...one), (e) => this.where(e));
+    if (fingers) this.touch = new Touch(fingers, stage, (...one) => this.event(...one), (e) => this.where(e), CAN && (() => this.fullscreen()));
+    whole.onclick = () => {
+      this.fullscreen();
+      // Or the next Enter would press it again.
+      stage.focus();
+    };
+    this.sign();
     const on = (what, where, work) => where.addEventListener(what, work, { passive: false });
 
     on("keydown", window, (e) => this.key(e, true));
@@ -59,7 +69,19 @@ export class Input {
       // Lets the key Escape reach the game, where the browser can do that.
       if (full) navigator.keyboard?.lock?.(["Escape"]).catch(() => {});
       this.event(FULL, +full);
+      this.sign();
     });
+  }
+
+  /// The button shows what it will do.
+  sign() {
+    const name = document.fullscreenElement ? "window" : "full";
+    for (const b of [this.whole, this.touch?.whole]) if (b) Object.assign(b, { innerHTML: icon(name), title: words[name], ariaLabel: words[name] });
+  }
+
+  /// `free`: the corner of the button is empty.
+  corner(free) {
+    this.whole.hidden = !CAN || !free;
   }
 
   get locked() {

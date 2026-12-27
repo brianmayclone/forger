@@ -5,20 +5,28 @@
 | Debian, Ubuntu | `forger-linux-x64.deb` |
 | Other Linux | `forger-linux-x64.tar.gz` |
 | macOS, Apple Silicon | `forger-macos-arm64.dmg` |
+| Server for Windows | `forger-server-windows-x64.zip`, `forger-server-windows-arm64.zip` |
+| Server for Linux | `forger-server-linux-x64.deb`, `forger-server-linux-x64.tar.gz` |
+| Server for macOS | `forger-server-macos-arm64.tar.gz` |
 
 The files that end in `-update.tar.gz`, `update.txt` and `update.sig` are for
 the game itself.
 
 New:
 
-- Tunnels have walled entrances with an arch and a vault of bricks inside.
-- Coal power stations.
-- In the browser the game is faster, above all in large windows. If a phone
-  takes the graphics away, the next start uses a simpler picture. You can
-  [play it here](https://get-anyos.com/forger/play/), it is still a test
-  version without ray tracing and without games together. `forger-play.zip`
-  holds its files.
-- With ray tracing no dark patches stand on walls beside the lamps in tunnels.
+- A server of its own, `forger-server`, keeps a world running for others: small,
+  without window and sound, on the local network or, with a password, on the
+  internet. See [how to run it](https://github.com/brianmayclone/forger/blob/main/docs/server.md).
+  It was tried on Linux, not yet on Windows and macOS. It does not update
+  itself.
+- Games together are encrypted. Guests connect again by themselves after a
+  break, and the game says which side has the older version.
+- Electric high-speed trains with overhead wire, masts and substations.
+- Lighthouses, and eight side tasks.
+- Land loads faster, and saving no longer stops the game for a moment.
+- You can [play in the browser](https://get-anyos.com/forger/play/). It is
+  still a test version without ray tracing and without games together.
+  `forger-play.zip` holds its files.
 
 Not everything was played by hand yet, above all chapters 5 to 8 and the newer
 side tasks. The new texts are in English and German only. Tell us if something

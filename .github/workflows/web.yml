@@ -1,0 +1,47 @@
+name: browser
+
+# Publishes only the version for browsers, on one cheap computer. A tag such
+# as web-v0.5.19.1 starts it: the version it belongs to and a number of its own.
+# It never becomes the latest release, where the installed games look for theirs.
+on:
+  push:
+    tags: ['web-v*']
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  browser:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 20
+    permissions: { contents: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Get the tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy --no-install-recommends python3-tomli
+          rustup target add wasm32-wasip1-threads
+          echo "FORGER_TAG=${GITHUB_REF_NAME#web-}" >> "$GITHUB_ENV"
+      # The game is the one of the release that this version belongs to.
+      - name: Which anyOS
+        run: |
+          release=$(echo "$FORGER_TAG" | cut -d. -f1-3)
+          commit=$(gh release view "$release" --json body --jq .body | grep -oE '\b[0-9a-f]{40}\b' | head -1)
+          test -n "$commit"
+          echo "ANYOS_COMMIT=$commit" >> "$GITHUB_ENV"
+      - run: python3 tools/fetch_anyos.py
+      - run: python3 tools/data.py
+      - run: python3 tools/web.py --pack
+      - name: Publish
+        run: |
+          cd dist
+          sha256sum forger-play.zip > SHA256SUMS.txt
+          echo "Only the version for browsers. Installers are in the [latest release](https://github.com/$GITHUB_REPOSITORY/releases/latest)." > notes.md
+          gh release create "$GITHUB_REF_NAME" --target "$GITHUB_SHA" --latest=false --title "Forger ${FORGER_TAG#v} for browsers" --notes-file notes.md forger-play.zip SHA256SUMS.txt

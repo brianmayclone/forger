@@ -14,10 +14,17 @@ the game itself.
 
 New:
 
+- Play the campaign together, on a server of its own: `story = yes` in
+  `server.conf` before the world is made.
+- **Whoever runs the server of 0.5.17 should update it now.** It forgot at every
+  start what was new in research, animals, laboratories, reactors, boilers,
+  Tokamaks, lifts and young trees. That is kept now.
+- New players get a neutral name in place of the one they log in with. It can be
+  changed on the page for joining.
 - A server of its own, `forger-server`, keeps a world running for others: small,
   without window and sound, on the local network or, with a password, on the
   internet. See [how to run it](https://github.com/brianmayclone/forger/blob/main/docs/server.md).
-  It was tried on Linux, not yet on Windows and macOS. It does not update
+  It was tried on Linux and Windows on ARM, not yet on macOS. It does not update
   itself.
 - Games together are encrypted. Guests connect again by themselves after a
   break, and the game says which side has the older version.
@@ -34,7 +41,7 @@ New:
 
 Not everything was played by hand yet, above all chapters 5 to 8 and the newer
 side tasks. The new texts are in English and German only. Tell us if something
-is wrong. In a game together only the one who opened the world sees the story.
+is wrong.
 
 Since 0.5.0-build.9 the game gets new versions by itself: they load in the
 background and run from the next start on. This was tried on Linux and Windows

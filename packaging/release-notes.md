@@ -14,6 +14,19 @@ the game itself.
 
 New:
 
+- **Pasture gates open again**, and helpers open and shut doors and gates on
+  their way.
+- Trains are solid: nobody walks through them any more, and creatures go around.
+- Soft borders between materials, no sharp holes on desert slopes, no dark
+  triangles on steep land and below trees.
+- Dropped things lie on the ground instead of hovering, and grass grows in slim
+  bent blades.
+- People leave footprints in snow and grass.
+- Shadows reach further on graphics cards.
+- In the browser: a button for the whole screen.
+
+New since 0.5.18:
+
 - The figures of the night keep away from light and houses, and the first
   nights of a new world are quiet.
 - Campfires keep burning after a saved game is opened again, with the food on
@@ -21,8 +34,6 @@ New:
 - The camera no longer ends up inside the train in tight tunnels.
 - Steep rock shows no dark wedges, and snow and grass creep over the edges of
   old village paths.
-- **The game finds its own updates reliably.** 0.5.17 and 0.5.18 on Linux and
-  macOS may need several starts until they have this version.
 
 New since 0.5.17:
 
@@ -64,7 +75,8 @@ background and run from the next start on. This was tried on Linux and Windows
 on ARM, not yet on Windows x64 and macOS. If you have an older version, please
 install this one by hand once.
 
-This version and 0.5.18 play together. Whoever has an older one needs to update.
+This version plays together with 0.5.18 and 0.5.19. Whoever has an older one needs
+to update.
 Saved worlds stay usable.
 
 An early version, see the

@@ -88,13 +88,23 @@ There is no library between the program and the browser, everything is in
 
 - `page.js` loads the files and starts the workers. The game runs in one of
   them and draws on its canvas itself, `threads.js` has the others.
+- `events.js` has every number that the page and the game share.
+  `tools/web_numbers.py` compares them with the game before each build.
 - `wasi.js` and `store.js` are files: data comes from the server, `.forger`
   is kept in the browser (IndexedDB).
 - `gl.js` gives the game WebGL 2 under the names it knows from OpenGL.
+- `screen.js` lays menus and displays over the picture of the game, which
+  stays on the graphics card here. Only stripes that changed go there.
+- `start.js` watches the graphics until the first picture. If a phone takes
+  them away before that, the next start uses plain shaders (`--software`),
+  until there is a new version.
 - `touch.js` has the controls for phones. The game says what is on the
   picture (`touch.rs`), the page shows the buttons for it.
 - `service.js` adds the headers for shared memory where a server does not
   send them, and starts the game without a connection.
+
+`isolate.js` starts `service.js`, `shelf.js` keeps worlds as a file, and
+`speaker.js` with `sound.js` is the sound.
 
 Phones leave out the finest level of the materials. `pace.js` keeps them cool:
 30 pictures per second at most, fewer in menus and while nobody plays. If a
@@ -105,6 +115,10 @@ field, reflections and shadows and shows less of the distance (`DETAILS` in
 
 `node tools/web_play.mjs` plays with a list of deeds and takes pictures, in
 Chrome or Firefox.
+
+A tag such as `web-v0.5.19.1` publishes this version alone (`web.yml`), with
+the game of the release it names. It never becomes the latest release, where
+installed games look for updates.
 
 ## Installers
 

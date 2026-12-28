@@ -2,11 +2,13 @@
 
 import { SITUATION } from "./events.js";
 import { Input } from "./input.js";
+import { serviced } from "./isolate.js";
 import { Loader } from "./load.js";
+import { shelf } from "./shelf.js";
+import { Sound } from "./speaker.js";
 import { Store } from "./store.js";
 import { COUNT, NUMBERS, WIDTH, HEIGHT, REAL_WIDTH, REAL_HEIGHT } from "./threads.js";
 import { mobile } from "./touch.js";
-import { add, worlds } from "./worlds.js";
 import { language, words } from "./words.js";
 
 // The same as in .cargo/config.toml, in pages of 64 KiB.
@@ -52,23 +54,6 @@ function fit(control, needs) {
   $("touch").style.setProperty("--point", `${k / devicePixelRatio}px`);
 }
 
-class Sound {
-  /// Browsers allow sound only after a click or a key.
-  constructor(memory, { ring, room }) {
-    this.context = new AudioContext({ sampleRate: 48000, latencyHint: "interactive" });
-    this.ready = this.context.audioWorklet.addModule("sound.js").then(() => {
-      const node = new AudioWorkletNode(this.context, "forger-ring", { numberOfInputs: 0, outputChannelCount: [2], processorOptions: { memory: memory.buffer, ring, room } });
-      node.connect(this.context.destination);
-      this.node = node;
-    });
-    this.ready.catch((why) => console.log(`forger: no sound: ${why}`));
-    const wake = () => this.context.state === "running" || this.context.resume();
-    for (const what of ["pointerdown", "keydown"]) window.addEventListener(what, wake);
-    // Nobody wants to hear a game that is out of sight.
-    document.addEventListener("visibilitychange", () => (document.hidden ? this.context.suspend() : this.context.resume()));
-  }
-}
-
 /// ARGB in the numbers of the processor as a picture.
 function image(points, width, height) {
   const out = new ImageData(width, height), to = out.data;
@@ -76,31 +61,27 @@ function image(points, width, height) {
   return out;
 }
 
-/// The service worker brings the headers for threads if the server has none,
-/// and the page without a connection. False if the page has to load again.
-async function serviced() {
-  if (!navigator.serviceWorker) return true;
-  const once = "forger-isolated";
-  const begun = navigator.serviceWorker.register("service.js", { updateViaCache: "none" });
-  if (crossOriginIsolated) {
-    begun.catch((why) => console.log(`forger: no service worker: ${why}`));
-    sessionStorage.removeItem(once);
-    return true;
-  }
-  if (sessionStorage.getItem(once)) return true;
-  try {
-    await begun;
-    if (!navigator.serviceWorker.controller) await new Promise((done, failed) => {
-      navigator.serviceWorker.addEventListener("controllerchange", done, { once: true });
-      setTimeout(() => failed(new Error("it does not start")), 15000);
-    });
-  } catch (why) {
-    console.log(`forger: no service worker: ${why}`);
-    return true;
-  }
-  sessionStorage.setItem(once, "1");
-  location.reload();
-  return false;
+/// The program, the files it gets and what this browser has saved.
+async function load(about) {
+  const loader = new Loader(about.files, new URL(about.base, location.href), fingers);
+  await loader.begin();
+  // Only what the start needs. The rest comes while the game already runs.
+  const first = loader.files.filter((f) => !f.later), later = loader.files.filter((f) => f.later);
+  const all = first.reduce((n, f) => n + f.packed, 0);
+  let here = 0;
+  const progress = (n) => {
+    here += n;
+    $("bar").firstElementChild.style.width = `${Math.min(100, (here / all) * 100)}%`;
+  };
+  const program = loader.files.find((f) => f.path === "forger.wasm");
+  const [saved, module] = await Promise.all([
+    Store.open().then(async (store) => ({ store, files: await store.all() })),
+    loader.load(program, progress).then(() => WebAssembly.compile(program.bytes.slice())),
+    ...first.filter((f) => f !== program).map((f) => loader.load(f, progress)),
+  ]);
+  for (const file of later) loader.load(file).catch((why) => console.log(`forger: ${why}`));
+  const given = loader.files.filter((f) => f !== program).map(({ path, bytes, here }) => ({ path, bytes, here }));
+  return { saved, module, given };
 }
 
 async function start() {
@@ -120,30 +101,13 @@ async function start() {
 
   const about = await (await fetch("files.json", { cache: "no-cache" })).json();
   $("version").textContent = `${words.trial} ${about.version}`;
-  const loader = new Loader(about.files, new URL(about.base, location.href), fingers);
-  await loader.begin();
-  // Only what the start needs. The rest comes while the game already runs.
-  const first = loader.files.filter((f) => !f.later), later = loader.files.filter((f) => f.later);
-  const all = first.reduce((n, f) => n + f.packed, 0);
-  let here = 0;
-  const progress = (n) => {
-    here += n;
-    $("bar").firstElementChild.style.width = `${Math.min(100, (here / all) * 100)}%`;
-  };
-  const program = loader.files.find((f) => f.path === "forger.wasm");
-  const [saved, module] = await Promise.all([
-    Store.open().then(async (store) => ({ store, files: await store.all() })),
-    loader.load(program, progress).then(() => WebAssembly.compile(program.bytes.slice())),
-    ...first.filter((f) => f !== program).map((f) => loader.load(f, progress)),
-  ]);
-  for (const file of later) loader.load(file).catch((why) => console.log(`forger: ${why}`));
+  const { saved, module, given } = await load(about);
   say(words.starting);
 
   const memory = new WebAssembly.Memory({ ...PAGES, shared: true });
   const control = new Int32Array(new SharedArrayBuffer(NUMBERS * 4));
   let needs = fingers ? NEEDS.page : null;
   fit(control, needs);
-  const given = loader.files.filter((f) => f !== program).map(({ path, bytes, here }) => ({ path, bytes, here }));
   const args = ["forger", ...(query.get("args") ?? "").split(" ").filter(Boolean)];
   // Where the graphics were lost before the first picture, this version does
   // with plain shaders. The next version tries the good ones again.
@@ -174,37 +138,7 @@ async function start() {
     if (document.fullscreenElement) document.exitFullscreen();
     say(text, button, details);
   };
-  const note = (text) => {
-    $("hint").textContent = text;
-    $("hint").hidden = false;
-    setTimeout(() => {
-      $("hint").textContent = words.click;
-      input.tell();
-    }, 5000);
-  };
-  $("save").textContent = words.save;
-  $("load").textContent = words.load;
-  $("save").onclick = async () => {
-    const file = await worlds(saved.store).catch((why) => console.log(`forger: ${why}`));
-    if (!file) return note(words.none);
-    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(file), download: `forger-${new Date().toISOString().slice(0, 10)}.zip` });
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-  };
-  $("load").onclick = () => $("file").click();
-  $("file").onchange = async () => {
-    const [file] = $("file").files;
-    $("file").value = "";
-    if (!file) return;
-    try {
-      // The game reads its list anew from the beginning.
-      if (await add(saved.store, file)) return location.reload();
-      note(words.none);
-    } catch (why) {
-      console.log(`forger: ${why?.stack ?? why}`);
-      note(words.damaged);
-    }
-  };
+  shelf(saved.store, $("hint"), () => input.tell());
   // Worlds that the browser shall not throw away when it needs room.
   let precious = false, kept = false;
   const told = {

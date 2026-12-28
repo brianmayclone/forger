@@ -2,11 +2,10 @@
 // gets the same keys and buttons as from a keyboard and a mouse. Only made on
 // phones and tablets, see `mobile`.
 
-import { NAMED, KEY_UP, KEY_DOWN, RELEASE, PRESS, PLACE, WAY, WHEEL, BLUR, TAP, SCROLL } from "./events.js";
+import { NAMED, KEY_UP, KEY_DOWN, RELEASE, PRESS, PLACE, WAY, WHEEL, BLUR, TAP, SCROLL, SITUATION } from "./events.js";
 import { words } from "./words.js";
 
-// What the game tells, the same as in apps/forger/src/touch.rs.
-const WORLD = 1, BAG = 2, WRITES = 4, READS = 8, SEAT = 16, ENGINE = 32, MAY_FLY = 64, DIARY = 128, ONLINE = 256, CAPTURED = 512, TALKS = 1024, MACHINE = 2048;
+const { WORLD, BAG, WRITES, READS, SEAT, ENGINE, MAY_FLY, DIARY, ONLINE, CAPTURED, TALKS } = SITUATION;
 // A finger that moves less, in points of the page, stays in its place.
 const STILL = 10;
 // Milliseconds until a resting finger digs.

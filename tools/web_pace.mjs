@@ -1,6 +1,7 @@
 // Tries web/pace.js on made up phones: node tools/web_pace.mjs
 import assert from "node:assert";
-import { LEVELS, Pace } from "../web/pace.js";
+import { LEVELS } from "../web/events.js";
+import { Pace } from "../web/pace.js";
 
 const TICK = 1000 / 60, SPARES = 256;
 

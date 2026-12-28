@@ -30,6 +30,7 @@ import urllib.parse
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
+import web_numbers
 from package import ICONS, VERSION, papers
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -96,6 +97,7 @@ def private(content):
 
 
 def build(address, program):
+    web_numbers.check()
     if program:
         subprocess.run(["cargo", "build", "--release", "--locked", "--target", TARGET, "-p", "forger",
                         "--no-default-features", "--features", "native"], cwd=ROOT, check=True, env=compiler())

@@ -2,7 +2,7 @@
 // are its threads.
 
 import { Files, wasi, Exit } from "./wasi.js";
-import { NAMED, TAP, SCROLL, AWAY, PRESS, RELEASE, KEY_DOWN, KEY_UP } from "./events.js";
+import { NAMED, TAP, SCROLL, AWAY, PRESS, RELEASE, KEY_DOWN, KEY_UP, SITUATION } from "./events.js";
 import { graphics } from "./gl.js";
 import { Pace } from "./pace.js";
 import { Screen } from "./screen.js";
@@ -145,7 +145,7 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     if (!running) return;
     const about = [...start.about(), `${((performance.now() - begun) / 1000).toFixed(0)} s of playing`, `pictures ${drawn}, longest ${longest.toFixed(0)} ms`, `detail ${pace?.level ?? "-"}`, `state ${situation}`, `${canvas.width}x${canvas.height}`];
     try {
-      for (let i = 0; i < 4 && asked() & 1; i++) {
+      for (let i = 0; i < 4 && asked() & SITUATION.WORLD; i++) {
         event(KEY_DOWN, NAMED.Escape, 0, 0);
         event(KEY_UP, NAMED.Escape, 0, 0);
         program.exports.forger_picture();

@@ -1,5 +1,6 @@
 // Loads the game, starts its workers and connects them with the page.
 
+import { SITUATION } from "./events.js";
 import { Input } from "./input.js";
 import { Loader } from "./load.js";
 import { Store } from "./store.js";
@@ -237,12 +238,12 @@ async function start() {
       });
     },
     situation({ situation }) {
-      $("keep").hidden = !(situation & 4096);
+      $("keep").hidden = !(situation & SITUATION.WORLDS);
       // In a world the mouse is caught, and fingers find it under "More".
-      const plays = (situation & 9) === 1;
+      const plays = situation & SITUATION.WORLD && !(situation & SITUATION.READS);
       input.corner(!plays);
       if (!fingers) return;
-      needs = situation & 2048 ? NEEDS.bag : plays ? NEEDS.world : NEEDS.page;
+      needs = situation & SITUATION.MACHINE ? NEEDS.bag : plays ? NEEDS.world : NEEDS.page;
       fit(control, needs);
       input.touch.situation(situation);
     },

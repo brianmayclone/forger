@@ -2,9 +2,9 @@
 // happens, and less detail if the phone does not reach the limit. Browsers do
 // not tell how warm a phone is, but a warm one gets slower.
 
-// From apps/forger/src/touch.rs.
-const WORLD = 1, BAG = 2, WRITES = 4, READS = 8, SEAT = 16;
-export const LEVELS = 6;
+import { LEVELS, SITUATION } from "./events.js";
+
+const { WORLD, BAG, WRITES, READS, SEAT } = SITUATION;
 // A careful beginning, better comes by itself.
 const FIRST = 2;
 // Pictures per second in menus, and in a world nobody touches for a while.

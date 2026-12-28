@@ -43,6 +43,17 @@ pub fn mkdir(path: &str) -> u32 {
     std::fs::create_dir(real(path)).map_or(FAILED, |_| 0)
 }
 
+/// Deletes a file or an empty folder, as anyOS does. Returns 0 on success.
+pub fn unlink(path: &str) -> u32 {
+    let path = real(path);
+    // Folders of the browser version are only parts of the names of files.
+    #[cfg(not(target_family = "wasm"))]
+    if std::fs::symlink_metadata(&path).is_ok_and(|about| about.is_dir()) {
+        return std::fs::remove_dir(path).map_or(FAILED, |_| 0);
+    }
+    std::fs::remove_file(path).map_or(FAILED, |_| 0)
+}
+
 pub fn read_to_string(path: &str) -> Result<String> {
     std::fs::read_to_string(real(path))
 }
@@ -84,6 +95,19 @@ pub fn write_bytes(path: &str, data: &[u8]) -> Result<()> {
 #[cfg(all(test, unix))]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn a_folder_is_deleted_only_when_empty() {
+        let folder = std::env::temp_dir().join(format!("forger-unlink-{}", std::process::id()));
+        let folder = folder.to_str().unwrap();
+        let file = format!("{folder}/world.json");
+        assert_eq!(super::mkdir(folder), 0);
+        super::write_bytes(&file, b"{}").unwrap();
+        assert_ne!(super::unlink(folder), 0);
+        assert_eq!((super::unlink(&file), super::unlink(folder)), (0, 0));
+        assert_ne!(super::unlink(&file), 0);
+        assert!(!std::path::Path::new(folder).exists());
+    }
 
     #[test]
     fn a_secret_stays_one() {

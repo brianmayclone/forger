@@ -22,8 +22,9 @@ PATHS = [
     "libs/libnoise",
     "libs/libphysics",
     "libs/libsynth",
-    # libtls names them for anyOS, nothing of them is built here.
+    # The libraries above name them for anyOS, nothing of them is built here.
     "libs/libgpu_abi",
+    "libs/libheap",
     "libs/libsyscall",
     "libs/libtls",
     "libs/stdlib/src",

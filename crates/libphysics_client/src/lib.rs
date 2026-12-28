@@ -1,20 +1,6 @@
 //! The physics library of anyOS with the functions of its client.
-#![allow(static_mut_refs, clippy::all)]
 
-extern crate alloc;
-
-#[path = "../../../anyos/libs/libphysics/src/aabb.rs"]
-#[allow(dead_code)]
-mod aabb;
-#[path = "../../../anyos/libs/libphysics/src/body.rs"]
-#[allow(dead_code)]
-mod body;
-#[allow(dead_code)]
-mod engine {
-    include!(concat!(env!("OUT_DIR"), "/engine.rs"));
-}
-
-use engine::*;
+use libphysics::*;
 
 pub type WorldQueryFn = extern "C" fn(i32, i32, i32) -> bool;
 
@@ -23,7 +9,7 @@ pub fn init() -> bool {
 }
 
 pub fn physics_init(query: WorldQueryFn) {
-    engine::physics_init(query);
+    libphysics::physics_init(query);
 }
 
 pub fn create_player(x: f32, y: f32, z: f32, width: f32, height: f32) -> u32 {

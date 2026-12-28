@@ -1252,6 +1252,10 @@ name = "libgpu_abi"
 version = "0.1.0"
 
 [[package]]
+name = "libheap"
+version = "0.1.0"
+
+[[package]]
 name = "libloading"
 version = "0.8.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1275,8 +1279,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "libphysics"
+version = "0.1.0"
+dependencies = [
+ "libheap",
+ "libsyscall",
+]
+
+[[package]]
 name = "libphysics_client"
 version = "0.5.0"
+dependencies = [
+ "libphysics",
+]
 
 [[package]]
 name = "libredox"

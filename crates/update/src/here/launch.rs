@@ -15,7 +15,7 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::time::Duration;
 
-use crate::tag::Tag;
+use super::tag::Tag;
 
 /// The program in a folder of a version.
 pub const PROGRAM: &str = if cfg!(windows) {
@@ -162,8 +162,8 @@ pub fn hand_over(game: impl FnOnce()) {
         game();
         return alive();
     }
-    if crate::possible() {
-        let own = crate::OWN.and_then(Tag::read);
+    if super::possible() {
+        let own = super::OWN.and_then(Tag::read);
         if let Some(program) = own.and_then(|own| Place::find()?.choose(own)) {
             if start(&program) {
                 return;

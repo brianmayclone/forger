@@ -2,12 +2,14 @@
 //! draws and gets two textures of the size of the picture, see `forger_trace`.
 //! Not a part of libgl of anyOS, the game asks for it only with `native`.
 
+mod about;
 mod enlarge;
 mod shared;
 
 use std::cell::RefCell;
 
-pub use enlarge::{enlarge, enlarge_maker, enlarge_size, Maker, Small};
+pub use about::{Maker, Small};
+pub use enlarge::{enlarge, enlarge_maker, enlarge_size};
 pub use forger_trace::View as RayView;
 use forger_trace::{Tracer, FLOATS};
 

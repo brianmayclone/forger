@@ -1,11 +1,17 @@
+//! Programs that are installed, see the crate.
+
+mod fetch;
+mod launch;
+mod sign;
+mod tag;
+
 use std::sync::atomic::{AtomicBool, Ordering::*};
 
-pub use crate::launch::{hand_over, restart};
-use crate::{fetch, sign, tag};
+pub use launch::{hand_over, restart};
 
 /// The release this program belongs to. Programs that somebody built at home
 /// have none and stay as they are.
-pub(crate) const OWN: Option<&str> = option_env!("FORGER_TAG");
+const OWN: Option<&str> = option_env!("FORGER_TAG");
 
 static READY: AtomicBool = AtomicBool::new(false);
 

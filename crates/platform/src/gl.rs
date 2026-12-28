@@ -1,73 +1,13 @@
-//! The functions of OpenGL 3.3 the game draws with, loaded at run time.
+//! The functions of OpenGL 3.3 the game draws with. `reach` knows how to get
+//! to them: a driver gives them at run time, in a browser `web/gl.js` has them.
 
-#[cfg(not(target_family = "wasm"))]
-use std::ffi::CStr;
 use std::ffi::{c_char, c_void};
 
 pub type Pointer = *const c_void;
 
-#[cfg(not(target_family = "wasm"))]
-macro_rules! functions {
-    ($table:ident; $($name:ident = $symbol:tt ($($arg:ident: $type:ty),*) $(-> $result:ty)?;)*) => {
-        pub struct $table {
-            $($name: unsafe extern "system" fn($($type),*) $(-> $result)?,)*
-        }
-
-        impl $table {
-            /// `find` looks a function up in the driver.
-            ///
-            /// # Safety
-            /// `find` has to give functions of a current context, which has
-            /// to stay current as long as they are used.
-            pub unsafe fn load(find: impl Fn(&CStr) -> Pointer) -> Result<Self, String> {
-                Ok(Self {
-                    $($name: {
-                        let symbol = std::ffi::CString::new($symbol).unwrap();
-                        let found = find(&symbol);
-                        if found.is_null() {
-                            return Err(format!("the graphics driver has no {}", $symbol));
-                        }
-                        std::mem::transmute::<Pointer, unsafe extern "system" fn($($type),*) $(-> $result)?>(found)
-                    },)*
-                })
-            }
-
-            $(
-                #[allow(clippy::too_many_arguments)]
-                #[inline]
-                pub fn $name(&self, $($arg: $type),*) $(-> $result)? {
-                    // SAFETY: loaded from the current context, see `load`.
-                    unsafe { (self.$name)($($arg),*) }
-                }
-            )*
-        }
-    };
-}
-
-/// In a browser `web/gl.js` has these functions.
-#[cfg(target_family = "wasm")]
-macro_rules! functions {
-    ($table:ident; $($name:ident = $symbol:tt ($($arg:ident: $type:ty),*) $(-> $result:ty)?;)*) => {
-        pub struct $table;
-
-        impl $table {
-            $(
-                #[allow(clippy::too_many_arguments)]
-                #[inline]
-                pub fn $name(&self, $($arg: $type),*) $(-> $result)? {
-                    #[link(wasm_import_module = "gl")]
-                    extern "C" {
-                        #[link_name = $symbol]
-                        fn call($($arg: $type),*) $(-> $result)?;
-                    }
-                    // SAFETY: pointers are read and written as OpenGL does it.
-                    unsafe { call($($arg),*) }
-                }
-            )*
-        }
-    };
-}
-
+#[macro_use]
+#[cfg_attr(target_family = "wasm", path = "web/gl.rs")]
+mod reach;
 #[cfg(not(target_family = "wasm"))]
 pub mod sharing;
 
@@ -175,47 +115,4 @@ impl Gl {
         self.get_integerv(key, &mut out);
         out
     }
-
-    #[cfg(target_family = "wasm")]
-    pub fn text(&self, key: u32) -> String {
-        #[link(wasm_import_module = "gl")]
-        extern "C" {
-            fn text(key: u32, out: *mut u8, room: usize) -> usize;
-        }
-        let mut out = vec![0; 256];
-        // SAFETY: writes no more than there is room.
-        let len = unsafe { text(key, out.as_mut_ptr(), out.len()) };
-        out.truncate(len);
-        String::from_utf8_lossy(&out).into_owned()
-    }
-
-    /// Browsers name them without the prefix.
-    #[cfg(target_family = "wasm")]
-    pub fn has_extension(&self, name: &str) -> bool {
-        #[link(wasm_import_module = "gl")]
-        extern "C" {
-            fn has_extension(name: *const u8, len: usize) -> u32;
-        }
-        // SAFETY: only reads the name.
-        unsafe { has_extension(name.as_ptr(), name.len()) != 0 }
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    pub fn text(&self, key: u32) -> String {
-        owned(self.get_string(key))
-    }
-
-    #[cfg(not(target_family = "wasm"))]
-    pub fn has_extension(&self, name: &str) -> bool {
-        (0..self.number(NUM_EXTENSIONS) as u32).any(|i| owned(self.get_stringi(EXTENSIONS, i)) == name)
-    }
-}
-
-#[cfg(not(target_family = "wasm"))]
-fn owned(text: *const c_char) -> String {
-    if text.is_null() {
-        return String::new();
-    }
-    // SAFETY: the driver gives texts that end with a zero.
-    unsafe { CStr::from_ptr(text) }.to_string_lossy().into_owned()
 }

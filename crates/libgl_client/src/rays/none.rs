@@ -1,5 +1,12 @@
 //! Browsers follow no rays and make no pictures larger.
 
+#[path = "about.rs"]
+mod about;
+
+pub use about::{Maker, Small};
+
+/// The same fields as `forger_trace::View`, which needs Vulkan. The game fills
+/// in all of them, so a difference does not compile.
 #[derive(Clone, Copy, Default)]
 pub struct RayView {
     pub eye: [f32; 3],
@@ -28,22 +35,6 @@ pub fn rays_mesh_gone(_id: u32) {}
 pub fn rays_colours(_colours: &[[u8; 4]]) {}
 pub fn rays_picture(_view: &RayView, _width: u32, _height: u32) -> Option<([u32; 2], f32)> {
     None
-}
-
-pub struct Small {
-    pub color: u32,
-    pub about: u32,
-    pub size: [u32; 2],
-    pub large: [u32; 2],
-    pub quality: u8,
-    pub aside: [f32; 2],
-    pub fresh: bool,
-    pub milliseconds: f32,
-}
-
-pub struct Maker {
-    pub short: &'static str,
-    pub about: &'static [&'static str],
 }
 
 pub fn enlarge_maker() -> Option<Maker> {

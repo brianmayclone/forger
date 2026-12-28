@@ -7,7 +7,7 @@ use std::ptr::null;
 use forger_platform::{gl as names, gl::sharing::Sharing, window::sharing};
 use forger_trace::{Parts, Quality, Step, Tracer};
 
-use super::{shared::SOURCE, RAYS};
+use super::{about::{Maker, Small}, shared::SOURCE, RAYS};
 use crate::{constants::*, gl};
 
 /// Where pictures are read to.
@@ -17,32 +17,6 @@ const RG: u32 = 0x8227;
 const BLUE: u32 = 0x1905;
 const ALPHA: u32 = 0x1906;
 const HALF_FLOAT: u32 = 0x140B;
-
-/// A picture that shall become larger.
-#[derive(Clone, Copy)]
-pub struct Small {
-    /// Framebuffer of the finished colours.
-    pub color: u32,
-    /// Framebuffer of four half numbers: the way to where the point was, in
-    /// points to the right and down, 1 at the eye to 0 far away, and 1 for
-    /// what moves by itself.
-    pub about: u32,
-    pub size: [u32; 2],
-    pub large: [u32; 2],
-    /// 0 the same size, 1 fine, 2 fast.
-    pub quality: u8,
-    /// How far aside the contents are, in points to the right and down.
-    pub aside: [f32; 2],
-    pub fresh: bool,
-    pub milliseconds: f32,
-}
-
-/// Who has to be named for it: a line for the start, and more for the page
-/// about the game.
-pub struct Maker {
-    pub short: &'static str,
-    pub about: &'static [&'static str],
-}
 
 /// The license of the kit asks for this in every version that contains it,
 /// whether or not the card can use it.

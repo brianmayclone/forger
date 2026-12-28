@@ -9,24 +9,7 @@
 //! Only files with the signature of `packaging/update-key.txt` are taken, and
 //! only newer ones. Nothing about the user or the computer is sent.
 
-
-#[cfg(not(target_family = "wasm"))]
-mod fetch;
-#[cfg(not(target_family = "wasm"))]
-mod launch;
-#[cfg(not(target_family = "wasm"))]
-mod sign;
-#[cfg(not(target_family = "wasm"))]
-mod tag;
-#[cfg(target_family = "wasm")]
-mod web;
-
-#[cfg(not(target_family = "wasm"))]
-pub use here::*;
-#[cfg(not(target_family = "wasm"))]
-pub(crate) use here::OWN;
-#[cfg(target_family = "wasm")]
-pub use web::*;
-
-#[cfg(not(target_family = "wasm"))]
+#[cfg_attr(target_family = "wasm", path = "web.rs")]
 mod here;
+
+pub use here::*;

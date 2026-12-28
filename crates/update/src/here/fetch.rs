@@ -8,9 +8,9 @@ use std::process::{Command, Stdio};
 
 use sha2::{Digest, Sha256};
 
-use crate::launch::{self, Place};
-use crate::sign::{self, List};
-use crate::tag::Tag;
+use super::launch::{self, Place};
+use super::sign::{self, List};
+use super::tag::Tag;
 
 const HOME: &str = "https://github.com/brianmayclone/forger/releases";
 
@@ -79,7 +79,7 @@ fn unpack(file: &Path, to: &Path) -> std::io::Result<()> {
 /// The name of a newer version that now waits for the next start.
 pub fn newer() -> Result<Option<String>, String> {
     let why = |what: &'static str| move |e: std::io::Error| format!("{what}: {e}");
-    let own = crate::OWN.and_then(Tag::read).ok_or("no version")?;
+    let own = super::OWN.and_then(Tag::read).ok_or("no version")?;
     let key = sign::key().ok_or("no key")?;
     // For tests: another place, with the same key.
     let home = std::env::var("FORGER_UPDATES").unwrap_or_else(|_| HOME.into());

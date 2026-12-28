@@ -7,7 +7,7 @@ use ed25519_compact::{PublicKey, Signature};
 /// 64 hexadecimal digits. Without a key there are no updates.
 const KEY: &str = match option_env!("FORGER_UPDATE_KEY") {
     Some(key) => key,
-    None => include_str!("../../../packaging/update-key.txt"),
+    None => include_str!("../../../../packaging/update-key.txt"),
 };
 
 fn bytes<const N: usize>(hex: &str) -> Option<[u8; N]> {

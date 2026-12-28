@@ -823,6 +823,7 @@ dependencies = [
  "forger_platform",
  "libanyui_client",
  "libconf_schema",
+ "libforger",
  "libgl_client",
  "libnoise",
  "libphysics_client",
@@ -860,6 +861,7 @@ dependencies = [
  "anyos_std",
  "libanyui_client",
  "libconf_schema",
+ "libforger",
  "libgl_client",
  "libnoise",
  "libphysics_client",
@@ -1238,6 +1240,10 @@ version = "0.5.0"
 dependencies = [
  "anyos_std",
 ]
+
+[[package]]
+name = "libforger"
+version = "0.1.0"
 
 [[package]]
 name = "libgl_client"

@@ -18,8 +18,12 @@ def main():
     work.mkdir(parents=True, exist_ok=True)
     shutil.rmtree(data, ignore_errors=True)
     painter = work / ("forger-textures.exe" if sys.platform == "win32" else "forger-textures")
+    core = work / "liblibforger.rlib"
+    rustc = ["rustc", "--edition", "2021", "-O", "-Awarnings"]
+    source = ANYOS / "libs" / "libforger" / "src" / "lib.rs"
+    subprocess.run([*rustc, "--crate-type", "rlib", "--crate-name", "libforger", "-o", core, source], cwd=ROOT, check=True)
     source = ANYOS / "tools" / "forger-textures" / "main.rs"
-    subprocess.run(["rustc", "--edition", "2021", "-O", "-Awarnings", "-o", painter, source], cwd=ROOT, check=True)
+    subprocess.run([*rustc, "--extern", f"libforger={core}", "-o", painter, source], cwd=ROOT, check=True)
     subprocess.run([painter, data / "textures"], check=True)
     system = ANYOS / "sysroot" / "System"
     (data / "fonts").mkdir()

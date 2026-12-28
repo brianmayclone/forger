@@ -19,6 +19,7 @@ PATHS = [
     "apps/forger",
     "assets/platform-icons/forger",
     "libs/libgl/src/rasterizer/terrain.glsl",
+    "libs/libforger",
     "libs/libnoise",
     "libs/libphysics",
     "libs/libsynth",

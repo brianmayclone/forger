@@ -69,12 +69,15 @@ pub fn gl_resize(width: u32, height: u32) {
 
 /// Whether the finished picture stays on the graphics card. The window then
 /// shows it below the canvas, which has to be clear where nothing lies over it.
-pub const fn picture_stays() -> bool {
+/// Ask for every picture: later this may depend on the graphics card.
+#[inline]
+pub fn picture_stays() -> bool {
     cfg!(target_family = "wasm")
 }
 
 /// Whether the picture is drawn in main memory, where the game may write to it.
-pub const fn draws_in_memory() -> bool {
+#[inline]
+pub fn draws_in_memory() -> bool {
     false
 }
 

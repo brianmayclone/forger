@@ -19,8 +19,9 @@ New:
 - Trains are solid: nobody walks through them any more, and creatures go around.
 - Soft borders between materials, no sharp holes on desert slopes, no dark
   triangles on steep land and below trees.
-- Dropped things lie on the ground instead of hovering, and grass grows in slim
-  bent blades.
+- Trees have single leaves and twigs. Phones leave them out when they get slow.
+- Dropped things lie on the ground instead of hovering, grass grows in slim bent
+  blades, and rivers carry froth made of bubbles.
 - People leave footprints in snow and grass.
 - Shadows reach further on graphics cards.
 - In the browser: a button for the whole screen.

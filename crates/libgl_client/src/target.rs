@@ -67,6 +67,17 @@ pub fn gl_resize(width: u32, height: u32) {
     });
 }
 
+/// Whether the finished picture stays on the graphics card. The window then
+/// shows it below the canvas, which has to be clear where nothing lies over it.
+pub const fn picture_stays() -> bool {
+    cfg!(target_family = "wasm")
+}
+
+/// Whether the picture is drawn in main memory, where the game may write to it.
+pub const fn draws_in_memory() -> bool {
+    false
+}
+
 /// The picture is finished. In browsers it stays where it is, the page shows
 /// it below the canvas. What comes back is only good to be not null.
 #[cfg(target_family = "wasm")]

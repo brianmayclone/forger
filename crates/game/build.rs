@@ -4,6 +4,8 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn main() {
+    // The shared source also has test scenes built only by anyOS.
+    println!(r#"cargo:rustc-check-cfg=cfg(feature, values("scenes"))"#);
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-env-changed=FORGER_TAG");
     // A release is named by its number, v0.5.13. The game shows the version

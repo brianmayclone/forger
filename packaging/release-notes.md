@@ -12,7 +12,20 @@
 The files that end in `-update.tar.gz`, `update.txt` and `update.sig` are for
 the game itself.
 
-New:
+New since 0.5.20
+
+- **Rain fills new holes and trenches.** Dig outside and watch the water rise.
+  A roof keeps the rain out. Sand drains faster than earth, and clay holds
+  water longer. Cut an outlet to drain a trench.
+- Water can rise up to four blocks in a trench with up to 96 connected
+  spaces per layer. Frost pauses filling and drainage.
+  You can swim in it, and it puts out nearby flames. The host tracks the
+  water for everyone and saves it with the world.
+- Existing excavations stay as they were. To try it in an older world,
+  dig a new hole with weather enabled.
+- Pond reflections stay at the right height when nearby rivers rise.
+
+Earlier changes
 
 - **Pasture gates open again**, and helpers open and shut doors and gates on
   their way.
@@ -76,8 +89,8 @@ background and run from the next start on. This was tried on Linux and Windows
 on ARM, not yet on Windows x64 and macOS. If you have an older version, please
 install this one by hand once.
 
-This version plays together with 0.5.18 and 0.5.19. Whoever has an older one needs
-to update.
+For rain to fill trenches in multiplayer, update the host or server.
+Players joining a game see the water level set by the host.
 Saved worlds stay usable.
 
 An early version, see the

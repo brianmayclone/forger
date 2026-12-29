@@ -2,6 +2,7 @@
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, OnceLock};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -11,6 +12,18 @@ const RATE: u32 = 48_000;
 const ROOM: usize = RATE as usize;
 
 type Frame = [i16; 2];
+
+// Some devices ask for two buffers in quick succession. Keep a third
+// ready for the producer to catch up, with a 100 ms floor on small periods.
+static AHEAD: AtomicUsize = AtomicUsize::new(4800);
+
+fn reserve(frames: usize, rate: u32) -> usize {
+    (frames * 3 * RATE as usize).div_ceil(rate as usize).clamp(4800, ROOM)
+}
+
+pub fn ahead() -> usize {
+    AHEAD.load(Ordering::Relaxed)
+}
 
 static QUEUE: Mutex<VecDeque<Frame>> = Mutex::new(VecDeque::new());
 
@@ -70,8 +83,10 @@ fn play<S: cpal::SizedSample + cpal::FromSample<f32>>(
     device: &cpal::Device, config: &cpal::StreamConfig,
 ) -> Result<cpal::Stream, cpal::BuildStreamError> {
     let channels = config.channels as usize;
-    let mut resampler = Resampler::new(config.sample_rate.0);
+    let rate = config.sample_rate.0;
+    let mut resampler = Resampler::new(rate);
     let fill = move |out: &mut [S], _: &cpal::OutputCallbackInfo| {
+        AHEAD.fetch_max(reserve(out.len() / channels, rate), Ordering::Relaxed);
         let mut queue = QUEUE.lock().ok();
         for place in out.chunks_exact_mut(channels) {
             let [left, right] = resampler.next(|| queue.as_mut().and_then(|q| q.pop_front()).unwrap_or_default());
@@ -114,6 +129,14 @@ impl Resampler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn device_periods_are_measured_at_the_mixer_rate() {
+        assert_eq!(reserve(512, 48_000), 4800);
+        assert_eq!(reserve(4410, 44_100), 14400);
+        assert_eq!(reserve(9600, 96_000), 14400);
+        assert_eq!(reserve(48_000, 48_000), ROOM);
+    }
 
     #[test]
     fn same_rate_changes_nothing() {

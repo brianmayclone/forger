@@ -13,3 +13,7 @@ pub fn pending() -> usize {
 pub fn write(_frames: impl Iterator<Item = Frame>) -> usize {
     0
 }
+
+pub fn ahead() -> usize {
+    0
+}

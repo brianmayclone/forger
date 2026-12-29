@@ -22,7 +22,7 @@ async function check(browser, width, height) {
       result.events.push(kind);
       if (kind !== KEY_DOWN) return;
       result.lastKey = key;
-      if (key === NAMED.Backspace) result.text = result.text.slice(0, -1);
+      if (key === NAMED.Backspace) result.text = [...result.text].slice(0, -1).join("");
       else if (ch) result.text += String.fromCodePoint(ch);
     };
     window.controls = new Touch(document.querySelector("#touch"), stage, send,
@@ -113,6 +113,30 @@ async function check(browser, width, height) {
   await page.locator("#touch .close").tap();
   assert(!(await active()));
   assert(await page.evaluate(async () => result.lastKey === (await import("./events.js")).NAMED.Escape));
+  await page.evaluate(async () => {
+    const { WRITES } = (await import("./events.js")).SITUATION;
+    result.text = "ü".repeat(19);
+    controls.situation(WRITES, [[80, 100, 200, 30, 1, 40, ...Array(19).fill(2)]]);
+  });
+  await tap(115);
+  await page.keyboard.insertText("ABC");
+  assert.equal(await page.evaluate(() => controls.text.value.trim()), "AB");
+  await page.evaluate(() => {
+    const box = controls.text;
+    box.value = " ".repeat(19) + "ABD";
+    box.dispatchEvent(new InputEvent("input", { inputType: "insertReplacementText" }));
+  });
+  assert.equal(await page.evaluate(() => result.text), "ü".repeat(19) + "AB");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.insertText("öX");
+  assert.equal(await page.evaluate(() => result.text), "ü".repeat(19) + "AX");
+  for (let i = 0; i < 3; i++) await page.keyboard.press("Backspace");
+  await page.keyboard.insertText("🌲");
+  assert.equal(await page.evaluate(() => result.text), "ü".repeat(18) + "🌲");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.insertText("Ā\u0085ā");
+  assert.equal(await page.evaluate(() => result.text), "ü".repeat(18) + "Āā");
+  assert.equal(await page.evaluate(() => result.lastKey), 0);
   await page.close();
   console.log(browser.browserType().name(), width, height, "OK");
 }

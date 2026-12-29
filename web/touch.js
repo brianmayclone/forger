@@ -128,8 +128,7 @@ export class Touch {
     Object.assign(this.text, { autocapitalize: "sentences", autocomplete: "off", spellcheck: false, rows: 1, ariaLabel: words.touch.write });
     this.text.setAttribute("autocorrect", "off");
     this.text.setAttribute("enterkeyhint", "done");
-    const empty = () => (this.text.value = this.known = " ".repeat(40));
-    this.text.addEventListener("focus", empty);
+    this.known = "";
     this.text.addEventListener("blur", () => {
       this.active = undefined;
       this.stage.style.transform = "";
@@ -163,7 +162,11 @@ export class Touch {
 
   // This must happen in the gesture itself, before the worker gets the tap.
   write(field) {
-    if (this.active !== field) this.text.value = this.known = " ".repeat(40);
+    if (this.active !== field || document.activeElement !== this.text) {
+      this.limit = field?.[5] || Infinity;
+      this.widths = field?.[5] ? field.slice(6) : Array(40).fill(1);
+      this.text.value = this.known = " ".repeat(this.widths.length);
+    }
     this.active = field;
     this.text.focus({ preventScroll: true });
     this.text.setSelectionRange(this.text.value.length, this.text.value.length);
@@ -201,15 +204,29 @@ export class Touch {
     let same = 0;
     while (same < old.length && same < now.length && old[same] === now[same]) same++;
     for (let i = same; i < old.length; i++) this.key("Backspace");
+    this.widths.length = same;
+    let used = this.widths.reduce((sum, n) => sum + n, 0);
+    const accepted = old.slice(0, same);
+    const encoder = new TextEncoder();
     for (const c of now.slice(same)) {
       if (c === "\n") {
         this.key("Enter");
         this.text.blur();
         break;
       }
-      this.key(c);
+      // Match the game even when a phone replaces a whole word. A rejected
+      // character must never cause a Backspace in the following edit.
+      const size = encoder.encode(c).length;
+      if (used + size > this.limit || /[\x00-\x1f\x7f-\x9f]/.test(c)) continue;
+      used += size;
+      this.widths.push(size);
+      accepted.push(c);
+      // A printed character is not a key code. U+0100 would mean Enter.
+      this.event(KEY_DOWN, 0, c.codePointAt(0), 0);
+      this.event(KEY_UP, 0, c.codePointAt(0), 0);
     }
-    this.known = this.text.value;
+    this.known = accepted.join("");
+    if (this.text.value !== this.known) this.text.value = this.known;
   }
 
   key(c) {

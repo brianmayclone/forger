@@ -177,7 +177,11 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     const fields = [];
     const field = program.exports.forger_field;
     if (touch && field) {
-      for (let i = 0; field(i, 2); i++) fields.push([0, 1, 2, 3, 4].map((part) => field(i, part)));
+      for (let i = 0; field(i, 2); i++) {
+        const info = [0, 1, 2, 3, 4, 5].map((part) => field(i, part));
+        for (let part = 6, size; (size = field(i, part)); part++) info.push(size);
+        fields.push(info);
+      }
     }
     const key = fields.join(";");
     if (situation !== (situation = asked()) || lastFields !== key) {

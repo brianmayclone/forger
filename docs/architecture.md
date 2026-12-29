@@ -95,6 +95,11 @@ There is no library between the program and the browser, everything is in
 - `gl.js` gives the game WebGL 2 under the names it knows from OpenGL.
 - `screen.js` lays menus and displays over the picture of the game, which
   stays on the graphics card here. Only stripes that changed go there.
+- `sounds.js` fetches speech and music while the game runs. `files.json` lists
+  them as parts: one for each language and chapter (`tools/voices.chapters`),
+  one for each piece. A file that is not there yet makes `wasi.js` ask for its
+  part, and the game looks again shortly after. `tools/web.py --sounds` gives
+  them another address than the other large files.
 - `start.js` watches the graphics until the first picture. If a phone takes
   them away before that, the next start uses plain shaders (`--software`),
   until there is a new version.

@@ -6,6 +6,7 @@ import { serviced } from "./isolate.js";
 import { Loader } from "./load.js";
 import { shelf } from "./shelf.js";
 import { Sound } from "./speaker.js";
+import { Sounds } from "./sounds.js";
 import { Store } from "./store.js";
 import { COUNT, NUMBERS, WIDTH, HEIGHT, REAL_WIDTH, REAL_HEIGHT } from "./threads.js";
 import { mobile } from "./touch.js";
@@ -63,7 +64,8 @@ function image(points, width, height) {
 
 /// The program, the files it gets and what this browser has saved.
 async function load(about) {
-  const loader = new Loader(about.files, new URL(about.base, location.href), fingers);
+  const { sounds } = about, place = new URL(sounds.base, location.href);
+  const loader = new Loader(about.files, new URL(about.base, location.href), fingers, sounds.parts.map((p) => new URL(p.name, place).href));
   await loader.begin();
   // Only what the start needs. The rest comes while the game already runs.
   const first = loader.files.filter((f) => !f.later), later = loader.files.filter((f) => f.later);
@@ -81,7 +83,7 @@ async function load(about) {
   ]);
   for (const file of later) loader.load(file).catch((why) => console.log(`forger: ${why}`));
   const given = loader.files.filter((f) => f !== program).map(({ path, bytes, here }) => ({ path, bytes, here }));
-  return { saved, module, given };
+  return { saved, module, given, loader };
 }
 
 async function start() {
@@ -101,7 +103,7 @@ async function start() {
 
   const about = await (await fetch("files.json", { cache: "no-cache" })).json();
   $("version").textContent = `${words.trial} ${about.version}`;
-  const { saved, module, given } = await load(about);
+  const { saved, module, given, loader } = await load(about);
   say(words.starting);
 
   const memory = new WebAssembly.Memory({ ...PAGES, shared: true });
@@ -127,7 +129,8 @@ async function start() {
   });
   const game = make("forger");
   const canvas = $("picture").transferControlToOffscreen();
-  game.postMessage({ ...common, saved: saved.files, canvas, debug: query.has("debug"), time: query.get("time"), touch: fingers, level: localStorage.getItem(LEVEL) }, [canvas]);
+  game.postMessage({ ...common, saved: saved.files, canvas, debug: query.has("debug"), time: query.get("time"), touch: fingers, level: localStorage.getItem(LEVEL), sounds: about.sounds.parts }, [canvas]);
+  const sounds = new Sounds(loader, about.sounds, (arrived, files) => game.postMessage({ arrived, files }, files.map(([, bytes]) => bytes.buffer)));
 
   new ResizeObserver(() => fit(control, needs)).observe(stage);
   const input = new Input(stage, (events) => game.postMessage(events), () => [control[WIDTH], control[HEIGHT]], $("hint"), fingers ? $("touch") : null, $("full"));
@@ -162,6 +165,7 @@ async function start() {
     sound({ sound }) {
       globalThis.forgerSound = new Sound(memory, sound);
     },
+    wanted: ({ wanted }) => wanted.forEach((part) => sounds.want(part)),
     changes({ changes }) {
       precious ||= !kept && changes.some(([path]) => path.includes("/worlds/"));
       kept ||= precious;
@@ -175,7 +179,7 @@ async function start() {
       $("keep").hidden = !(situation & SITUATION.WORLDS);
       // In a world the mouse is caught, and fingers find it under "More".
       const plays = situation & SITUATION.WORLD && !(situation & SITUATION.READS);
-      input.corner(!plays);
+      input.corner(!plays && !(situation & SITUATION.FILM));
       if (!fingers) return;
       needs = situation & SITUATION.MACHINE ? NEEDS.bag : plays ? NEEDS.world : NEEDS.page;
       fit(control, needs);

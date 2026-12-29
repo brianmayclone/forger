@@ -15,9 +15,11 @@ async function answer(cache, url) {
 
 /// `list` is from files.json: path, size and the parts that are packed one by
 /// one. `base` is the address of their server, which may be another than of
-/// the page. `small` leaves out what is only for large screens.
+/// the page. `small` leaves out what is only for large screens. `others` are
+/// addresses that stay in the store as well.
 export class Loader {
-  constructor(list, base, small) {
+  constructor(list, base, small, others = []) {
+    this.others = others;
     this.files = list.map((file) => {
       const parts = file.parts.map((p) => ({ ...p, name: new URL(p.name, base).href, left: small && p.fine }));
       return {
@@ -34,7 +36,7 @@ export class Loader {
   /// Old files leave the store of the browser.
   async begin() {
     this.cache = await globalThis.caches?.open(CACHE).catch(() => undefined);
-    const wanted = new Set(this.files.flatMap((f) => f.parts.map((p) => p.name)));
+    const wanted = new Set(this.files.flatMap((f) => f.parts.map((p) => p.name)).concat(this.others));
     for (const old of (await this.cache?.keys()) ?? []) if (!wanted.has(old.url)) this.cache.delete(old);
   }
 

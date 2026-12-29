@@ -57,8 +57,8 @@ function timed(all, clock) {
   }]));
 }
 
-function game({ module, memory, control, given, saved, args, variables, canvas, debug, time, touch, level }) {
-  const files = new Files(given, saved);
+function game({ module, memory, control, given, saved, args, variables, canvas, debug, time, touch, level, sounds }) {
+  const files = new Files(given, saved, sounds);
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, ...(touch ? {} : { powerPreference: "high-performance", desynchronized: true }) });
   if (!gl) return postMessage({ failed: "no WebGL 2" });
   const screen = new Screen(gl, canvas);
@@ -66,6 +66,8 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
   const save = () => {
     const changes = files.changes();
     if (changes.length) postMessage({ changes }, changes.map(([, b]) => b?.buffer).filter(Boolean));
+    if (files.wanted.size) postMessage({ wanted: [...files.wanted] });
+    files.wanted.clear();
   };
   const clock = { gl: 0, all: 0, worst: 0, pictures: 0 };
   const drawing = graphics(gl, memory, touch);
@@ -200,6 +202,7 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
   };
   requestAnimationFrame(picture);
   onmessage = ({ data }) => {
+    if (data.arrived) return files.arrive(data.arrived, data.files);
     pace?.moved();
     for (const [kind, a = 0, b = 0, c = 0] of data) {
       if (!running) return;

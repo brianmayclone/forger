@@ -38,14 +38,14 @@ Choose **Campaign** and begin a new story to arrive in Eikdal. Press Escape
 or click to skip the opening journey. **Replay introduction** in the campaign
 menu shows it again without changing a saved game.
 
-Desktop versions include spoken campaign lines in English, German, French
-and Italian. Adjust the voice volume or turn speech off in Settings.
-Subtitles remain available, including in the browser.
+Campaign lines are spoken in English, German, French and Italian. Adjust the voice volume or turn speech off in Settings.
+Subtitles stay on.
 
-On desktop, eight instrumental pieces follow the weather, time of day and
+Eight instrumental pieces follow the weather, time of day and
 surroundings. The music fades down during conversations. Settings has a
-separate switch and volume control for music. The browser uses subtitles
-and leaves out both sets of recordings.
+separate switch and volume control for music. The browser
+fetches both while you play: your language, chapter by chapter, and each piece
+of music when it is needed.
 
 In the first two chapters, people in the village offer hints when you get
 stuck. You can turn hints off in Settings. New campaigns have coal and iron

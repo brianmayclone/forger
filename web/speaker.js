@@ -12,7 +12,8 @@ export class Sound {
     });
     this.ready.catch((why) => console.log(`forger: no sound: ${why}`));
     const wake = () => this.context.state === "running" || this.context.resume();
-    for (const what of ["pointerdown", "keydown"]) window.addEventListener(what, wake);
+    // Phones count a touch only once the finger is lifted.
+    for (const what of ["pointerdown", "pointerup", "touchend", "keydown"]) window.addEventListener(what, wake);
     // Nobody wants to hear a game that is out of sight.
     document.addEventListener("visibilitychange", () => (document.hidden ? this.context.suspend() : this.context.resume()));
   }

@@ -6,6 +6,8 @@ const FINE = 0, BADF = 8, EXIST = 20, INVAL = 28, ISDIR = 31, NOENT = 44, NOTSUP
 const FOLDER = 3, FILE = 4;
 const CREATE = 1, ONLY_FOLDER = 2, ONLY_NEW = 4, EMPTY = 8;
 const ROOT = 3;
+/// Parts of the sounds that stay in memory.
+const SOUNDS = 5;
 
 /// The program wants to end.
 export class Exit extends Error {
@@ -27,13 +29,35 @@ function wait(file, bytes) {
 }
 
 export class Files {
-  /// `given` are the files of the game, `saved` those of the player.
-  constructor(given, saved = []) {
+  /// `given` are the files of the game, `saved` those of the player. `sounds`
+  /// has the parts of speech and music, which are asked for when needed.
+  constructor(given, saved = [], sounds = []) {
     this.files = new Map(given.map((f) => [f.path, { bytes: f.bytes, here: f.here }]));
     for (const [path, bytes] of saved) this.files.set(path, { bytes, size: bytes.length });
     this.folders = new Set(["", "home"]);
     for (const path of this.files.keys()) this.around(path);
     this.changed = new Set();
+    this.parts = new Map(sounds.flatMap(({ id, files }) => [[id, id], ...files.map(([path]) => [path, id])]));
+    this.wanted = new Set();
+    this.arrived = new Map();
+  }
+
+  /// A file that is not there may be a sound that has to be fetched.
+  ask(path) {
+    const part = this.parts.get(path);
+    if (part && !this.arrived.has(part)) this.wanted.add(part);
+  }
+
+  /// A part of the sounds is here. The oldest ones make room.
+  arrive(part, files) {
+    for (const [path, bytes] of files) this.files.set(path, { bytes, size: bytes.length });
+    this.arrived.delete(part);
+    this.arrived.set(part, files.map(([path]) => path));
+    while (this.arrived.size > SOUNDS) {
+      const [oldest, paths] = this.arrived.entries().next().value;
+      for (const path of paths) this.files.delete(path);
+      this.arrived.delete(oldest);
+    }
   }
 
   around(path) {
@@ -204,6 +228,7 @@ export function wasi({ memory, files, args, variables, control, thread = 0 }) {
     path_filestat_get(_fd, _flags, at, len, out) {
       const name = path(at, len), file = files.files.get(name);
       if (file) return about(out, FILE, size(file));
+      files.ask(name);
       return files.folders.has(name) ? about(out, FOLDER, 0) : NOENT;
     },
     path_create_directory(_fd, at, len) {
@@ -218,6 +243,7 @@ export function wasi({ memory, files, args, variables, control, thread = 0 }) {
       let file = files.files.get(name);
       if (!file) {
         if (files.folders.has(name)) return ISDIR;
+        files.ask(name);
         if (how & ONLY_FOLDER || !(how & CREATE)) return NOENT;
         file = { bytes: new Uint8Array(256), size: 0 };
         files.files.set(name, file);

@@ -15,7 +15,7 @@ export const KEY_UP = 0, KEY_DOWN = 1, RELEASE = 2, PRESS = 3, PLACE = 4, WAY = 
 export const TAP = 20, AWAY = 21, SCROLL = 22;
 // What is on the picture, as in apps/forger/src/touch/situation.rs.
 export const SITUATION = {
-  WORLD: 1, BAG: 2, WRITES: 4, READS: 8, SEAT: 16, ENGINE: 32, MAY_FLY: 64, DIARY: 128, ONLINE: 256, CAPTURED: 512, TALKS: 1024, MACHINE: 2048, WORLDS: 4096,
+  WORLD: 1, BAG: 2, WRITES: 4, READS: 8, SEAT: 16, ENGINE: 32, MAY_FLY: 64, DIARY: 128, ONLINE: 256, CAPTURED: 512, TALKS: 1024, MACHINE: 2048, WORLDS: 4096, FILM: 8192,
 };
 // Levels of detail, as many as in apps/forger/src/touch/detail.rs.
 export const LEVELS = 6;

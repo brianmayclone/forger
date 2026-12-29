@@ -96,7 +96,33 @@ def private(content):
         raise SystemExit("a file names the home folder of this computer, nothing is packed")
 
 
-def build(address, program):
+def sounds(address, out):
+    """Speech by language and chapter, and each piece of music. The page brings
+    them when the game asks, see web/sounds.js. Without recordings none."""
+    data = ROOT / "data"
+    parts = {}
+    for line in (ROOT / "tools" / "voices.chapters").read_text().splitlines():
+        chapter, name = line.split(" ")
+        file = data / "voices" / f"{name}.ogg"
+        if file.exists():
+            parts.setdefault(f"data/voices/{name.split('/')[0]}/{chapter}", []).append(file)
+    known = {file for files in parts.values() for file in files}
+    lost = [file.name for file in (data / "voices").glob("*/*.ogg") if file not in known]
+    if lost:
+        raise SystemExit(f"{len(lost)} recordings have no chapter in tools/voices.chapters: {lost[:3]}")
+    for file in sorted((data / "music").glob("*.ogg")):
+        parts[f"data/music/{file.stem}"] = [file]
+
+    def one(part):
+        name, files = part
+        contents = [file.read_bytes() for file in files]
+        about = [[f"data/{file.relative_to(data).as_posix()}", len(content)] for file, content in zip(files, contents)]
+        return {"id": name, "files": about} | store(b"".join(contents), out)
+    with ThreadPoolExecutor(4) as many:
+        return {"base": address or "./", "parts": list(many.map(one, parts.items()))}
+
+
+def build(address, program, speaker):
     web_numbers.check()
     if program:
         subprocess.run(["cargo", "build", "--release", "--locked", "--target", TARGET, "-p", "forger",
@@ -111,15 +137,19 @@ def build(address, program):
     shutil.copy2(ICONS / "macos-ios-1024.png", OUT / "icon-full.png")
     data = ROOT / "data"
     jobs = [("forger.wasm", ROOT / "target" / TARGET / "release" / "forger.wasm", large)]
-    # Speech and music are optional desktop files. The browser would preload every language.
+    # Speech and music come later, see sounds().
     for file in sorted(data.rglob("*")):
         if file.is_file() and file.relative_to(data).parts[0] not in ("voices", "music"):
             jobs.append((f"data/{file.relative_to(data).as_posix()}", file, large))
     with ThreadPoolExecutor(4) as many:
         files = list(many.map(pack, jobs))
+    heard = sounds(speaker or address, large)
+    for kind in ("voices", "music"):
+        if (data / kind / "LICENSE.txt").exists():
+            shutil.copy2(data / kind / "LICENSE.txt", OUT / f"LICENSE-{kind}.txt")
     # What the service worker keeps for a start without a connection.
     page = ["./", "files.json"] + sorted(f.name for f in OUT.iterdir() if f.is_file() and f.name not in ("index.html", "service.js"))
-    (OUT / "files.json").write_text(json.dumps({"version": VERSION, "base": address or "./", "page": page, "files": files}))
+    (OUT / "files.json").write_text(json.dumps({"version": VERSION, "base": address or "./", "page": page, "files": files, "sounds": heard}))
     papers(OUT)
     for file in OUT.iterdir():
         if file.is_file():
@@ -128,6 +158,8 @@ def build(address, program):
         return sum(p["packed"] for f in files for p in f["parts"] if which(f, p)) / 1e6
     first, both = packed(lambda f, p: "later" not in f), packed(lambda f, p: True)
     print(f"dist/web: {first:.1f} MB until the start, {both:.1f} MB in all, {packed(lambda f, p: 'fine' not in p):.1f} MB on phones")
+    for kind in ("voices/en", "voices/de", "voices/fr", "voices/it", "music"):
+        print(f"{kind}: {sum(p['packed'] for p in heard['parts'] if p['id'].startswith(f'data/{kind}/')) / 1e6:.1f} MB when it is needed")
 
 
 def anonymous(member):
@@ -182,12 +214,15 @@ def main():
     options.add_argument("--no-build", action="store_true")
     options.add_argument("--port", type=int, default=8765)
     options.add_argument("--files", metavar="ADDRESS", help="where the large files will be")
+    options.add_argument("--sounds", metavar="ADDRESS", help="where speech and music will be, if not with the large files")
     options.add_argument("--pack", action="store_true", help="also write dist/forger-play.zip, and dist/forger-web-files.tar.gz with --files")
     options.add_argument("--plain", action="store_true", help="serve without the headers for threads")
     options = options.parse_args()
     if options.files and not options.files.endswith("/"):
         options.files += "/"
-    build(options.files, not options.no_build)
+    if options.sounds and not options.sounds.endswith("/"):
+        options.sounds += "/"
+    build(options.files, not options.no_build, options.sounds)
     if options.pack:
         pack_all()
     if options.serve:

@@ -38,6 +38,10 @@ jobs:
           echo "ANYOS_COMMIT=$commit" >> "$GITHUB_ENV"
       - run: python3 tools/fetch_anyos.py
       - run: python3 tools/data.py
+      - run: python3 tools/fetch_voices.py
+      - run: python3 tools/fetch_music.py
+        env:
+          FORGER_MUSIC_KEY: ${{ secrets.FORGER_MUSIC_KEY }}
       - run: python3 tools/web.py --pack
       - name: Publish
         run: |

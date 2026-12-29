@@ -11,6 +11,9 @@ use crate::device::{why, Buffer, Device, Outcome, Place};
 pub const FLOATS: usize = 10;
 /// Bytes the shader reads per triangle.
 const RECORD: u64 = 16;
+/// Records of a mesh begin at multiples of this. A card numbers meshes with 24
+/// bits only, and the land around the player has more triangles than that.
+const STEP: u32 = 16;
 const FIRST_ROOM: u32 = 1 << 20;
 /// Triangles for one picture, so none takes much longer than the others while
 /// a world loads. One more mesh always fits.
@@ -212,8 +215,8 @@ impl Scene {
         }
         let old = self.records.as_ref().map_or(0, |b| (b.size / RECORD) as u32);
         let room = (old * 2).max(old + len).max(FIRST_ROOM);
-        // The shader finds its record with 24 bits.
-        if room > 1 << 24 {
+        // The shader finds its mesh with 24 bits, in steps.
+        if room > STEP << 24 {
             return Err("too many triangles".into());
         }
         let usage = vk::BufferUsageFlags::STORAGE_BUFFER | vk::BufferUsageFlags::TRANSFER_SRC | vk::BufferUsageFlags::TRANSFER_DST;
@@ -262,7 +265,8 @@ impl Scene {
             }
             let shape = [geometry(start + corners, count)];
             let sizes = tree_sizes(device, vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL, &shape, count);
-            let at = self.slot(device, commands, count)?;
+            let room = count.next_multiple_of(STEP);
+            let at = self.slot(device, commands, room)?;
             let home = self.blocks.take(device, sizes.acceleration_structure_size)?;
             let Home::Shared(block, grain, _) = home else { return Err("a tree without a block".into()) };
             let tree = new_tree(device, vk::AccelerationStructureTypeKHR::BOTTOM_LEVEL, &self.blocks.0[block].0, grain as u64 * GRAIN, sizes.acceleration_structure_size)?;
@@ -273,13 +277,13 @@ impl Scene {
                 device.vk.cmd_copy_buffer(commands, upload, to, &copy);
                 device.accel.get_acceleration_structure_device_address(&vk::AccelerationStructureDeviceAddressInfoKHR::default().acceleration_structure(tree))
             };
-            self.gone.extend(self.meshes.insert(coming.id, Mesh { tree, home, address, slot: (at, count), glass: coming.glass }));
+            self.gone.extend(self.meshes.insert(coming.id, Mesh { tree, home, address, slot: (at, room), glass: coming.glass }));
             plans.push((tree, shape, count, sizes.build_scratch_size.next_multiple_of(device.scratch_step)));
         }
 
         let instances: Vec<_> = self.meshes.values().map(|m| vk::AccelerationStructureInstanceKHR {
             transform: vk::TransformMatrixKHR { matrix: [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0] },
-            instance_custom_index_and_mask: vk::Packed24_8::new(m.slot.0, if m.glass { 2 } else { 1 }),
+            instance_custom_index_and_mask: vk::Packed24_8::new(m.slot.0 / STEP, if m.glass { 2 } else { 1 }),
             instance_shader_binding_table_record_offset_and_flags: vk::Packed24_8::new(0, 0),
             acceleration_structure_reference: vk::AccelerationStructureReferenceKHR { device_handle: m.address },
         }).collect();

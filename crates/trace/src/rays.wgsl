@@ -83,6 +83,8 @@ fn unpack(p: vec4<u32>) -> Light {
 const FAR: f32 = 400.0;
 const AROUND: f32 = 64.0;
 // Kinds of meshes.
+// Records of a mesh begin at multiples of this, see `STEP` in scene.rs.
+const STEP: u32 = 16u;
 const SOLID: u32 = 1u;
 const GLASS: u32 = 2u;
 
@@ -124,7 +126,7 @@ fn follow(start: vec3<f32>, way: vec3<f32>, far: f32) -> Hit {
     if found.kind == RAY_QUERY_INTERSECTION_NONE {
         return Hit(0.0, vec3<f32>(0.0), 0u, 0.0, 0.0);
     }
-    let t = triangles[found.instance_custom_data + found.primitive_index];
+    let t = triangles[found.instance_custom_data * STEP + found.primitive_index];
     let b = found.barycentrics;
     let n = normal_of(t.normals[0]) * (1.0 - b.x - b.y) + normal_of(t.normals[1]) * b.x + normal_of(t.normals[2]) * b.y;
     return Hit(max(found.t, 0.0001), normalize(n), t.stuff & 255u, f32(t.stuff >> 8u & 255u) / 255.0, f32(t.stuff >> 16u & 255u) / 64.0);
@@ -151,7 +153,7 @@ fn pane(start: vec3<f32>, way: vec3<f32>) -> u32 {
     if found.kind == RAY_QUERY_INTERSECTION_NONE {
         return 0u;
     }
-    return triangles[found.instance_custom_data + found.primitive_index].stuff;
+    return triangles[found.instance_custom_data * STEP + found.primitive_index].stuff;
 }
 
 // Colour that light has after it.

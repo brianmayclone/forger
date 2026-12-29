@@ -37,7 +37,7 @@ export class Input {
     this.rest = [0, 0];
     this.down = new Map();
     this.left = 0;
-    if (fingers) this.touch = new Touch(fingers, stage, (...one) => this.event(...one), (e) => this.where(e), CAN && (() => this.fullscreen()));
+    if (fingers) this.touch = new Touch(fingers, stage, (...one) => this.event(...one), (e) => this.where(e), CAN && (() => this.fullscreen()), points);
     whole.onclick = () => {
       this.fullscreen();
       // Or the next Enter would press it again.

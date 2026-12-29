@@ -134,7 +134,7 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
   running = true;
   save();
   if (debug || time !== null) console.log(`forger: ${start.about().join(" | ")}`);
-  let first = true, situation = -1;
+  let first = true, situation = -1, lastFields = "";
   const { forger_event: event, forger_tap: tap, forger_scroll: scroll, forger_situation: asked } = program.exports;
   if (touch) program.exports.forger_touch(1);
   // Phones take the graphics away when they are short of memory or show
@@ -173,7 +173,17 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     save();
     if (first) postMessage({ runs: true });
     first = false;
-    if (situation !== (situation = asked())) postMessage({ situation });
+    // Fields can move without the menu changing, e.g. on rotation.
+    const fields = [];
+    const field = program.exports.forger_field;
+    if (touch && field) {
+      for (let i = 0; field(i, 2); i++) fields.push([0, 1, 2, 3, 4].map((part) => field(i, part)));
+    }
+    const key = fields.join(";");
+    if (situation !== (situation = asked()) || lastFields !== key) {
+      lastFields = key;
+      postMessage({ situation, fields });
+    }
     return true;
   };
   const pace = touch ? new Pace(level, (level) => {

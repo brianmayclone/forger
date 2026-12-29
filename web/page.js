@@ -171,7 +171,7 @@ async function start() {
         $("hint").hidden = false;
       });
     },
-    situation({ situation }) {
+    situation({ situation, fields }) {
       $("keep").hidden = !(situation & SITUATION.WORLDS);
       // In a world the mouse is caught, and fingers find it under "More".
       const plays = situation & SITUATION.WORLD && !(situation & SITUATION.READS);
@@ -179,7 +179,7 @@ async function start() {
       if (!fingers) return;
       needs = situation & SITUATION.MACHINE ? NEEDS.bag : plays ? NEEDS.world : NEEDS.page;
       fit(control, needs);
-      input.touch.situation(situation);
+      input.touch.situation(situation, fields);
     },
     level({ level }) {
       console.log(`forger: detail ${level}`);

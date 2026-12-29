@@ -57,7 +57,9 @@ const playing = (s) => s & WORLD && !(s & (BAG | WRITES | READS));
 export class Touch {
   /// `place` turns a position on the page into one of the picture.
   /// `full` changes to the whole screen and back, if the browser can.
-  constructor(root, stage, event, place, full) {
+  constructor(root, stage, event, place, full, points) {
+    this.points = points;
+    this.fields = [];
     Object.assign(this, { root, stage, event, place, full });
     this.state = 0;
     /// Fingers on the picture by their number.
@@ -88,8 +90,11 @@ export class Touch {
       return b;
     };
     const tap = (c) => () => this.key(c);
-    button(this.top, "write", (s) => s & WRITES, null, () => this.text.focus());
-    button(this.top, "close", (s) => s & WORLD && s & (BAG | READS), null, () => this.key(this.state & BAG ? "e" : "Escape"));
+    button(this.top, "write", (s) => s & WRITES, null, () => this.write(this.fields.find((f) => f[4])));
+    button(this.top, "close", (s) => s & WORLD && s & (BAG | READS), null, () => {
+      this.text.blur();
+      this.key(this.state & BAG && !(this.state & WRITES) ? "e" : "Escape");
+    });
     button(this.top, "bag", playing, tap("e"));
     this.unfold = button(this.top, "more", playing, () => this.fold(!this.extra.classList.contains("open")));
     // On release, or the same finger would touch the menu below.
@@ -125,7 +130,22 @@ export class Touch {
     this.text.setAttribute("enterkeyhint", "done");
     const empty = () => (this.text.value = this.known = " ".repeat(40));
     this.text.addEventListener("focus", empty);
-    this.text.addEventListener("input", () => this.typed());
+    this.text.addEventListener("blur", () => {
+      this.active = undefined;
+      this.stage.style.transform = "";
+    });
+    for (const what of ["resize", "scroll"]) window.visualViewport?.addEventListener(what, () => this.reveal());
+    this.text.addEventListener("input", (e) => {
+      if (!e.isComposing) this.typed();
+    });
+    this.text.addEventListener("compositionend", () => this.typed());
+    this.text.addEventListener("beforeinput", (e) => {
+      if (!e.isComposing && ["insertLineBreak", "insertParagraph"].includes(e.inputType)) {
+        e.preventDefault();
+        this.key("Enter");
+        this.text.blur();
+      }
+    });
     for (const what of ["keydown", "keyup"]) this.text.addEventListener(what, (e) => {
       e.stopPropagation();
       if (e.key !== "Enter" || e.isComposing) return;
@@ -135,6 +155,29 @@ export class Touch {
         this.text.blur();
       }
     });
+  }
+
+  fieldAt([x, y]) {
+    return this.fields.find(([l, t, w, h]) => x >= l && x < l + w && y >= t && y < t + h);
+  }
+
+  // This must happen in the gesture itself, before the worker gets the tap.
+  write(field) {
+    if (this.active !== field) this.text.value = this.known = " ".repeat(40);
+    this.active = field;
+    this.text.focus({ preventScroll: true });
+    this.text.setSelectionRange(this.text.value.length, this.text.value.length);
+    this.reveal();
+  }
+
+  reveal() {
+    const view = window.visualViewport;
+    if (!this.active || !view || document.activeElement !== this.text) return;
+    const [, y, , h] = this.active;
+    const scale = this.stage.clientHeight / this.points()[1];
+    const bottom = (y + h) * scale;
+    const shift = Math.max(view.offsetTop + 12 - y * scale, Math.min(0, view.offsetTop + view.height - bottom - 12));
+    this.stage.style.transform = shift ? `translateY(${shift}px)` : "";
   }
 
   press(b, down, up) {
@@ -158,7 +201,14 @@ export class Touch {
     let same = 0;
     while (same < old.length && same < now.length && old[same] === now[same]) same++;
     for (let i = same; i < old.length; i++) this.key("Backspace");
-    for (const c of now.slice(same)) this.key(c === "\n" ? "Enter" : c);
+    for (const c of now.slice(same)) {
+      if (c === "\n") {
+        this.key("Enter");
+        this.text.blur();
+        break;
+      }
+      this.key(c);
+    }
     this.known = this.text.value;
   }
 
@@ -179,7 +229,13 @@ export class Touch {
   }
 
   /// The game is somewhere else now.
-  situation(state) {
+  situation(state, fields = []) {
+    this.fields = fields;
+    if (this.active) {
+      this.active = fields.find((field) => field[4]);
+      if (this.active) this.reveal();
+      else this.text.blur();
+    }
     const old = this.state;
     this.state = state;
     this.root.hidden = false;
@@ -212,7 +268,6 @@ export class Touch {
     if (e.pointerType === "mouse") return;
     e.preventDefault();
     this.stage.setPointerCapture(e.pointerId);
-    this.text.blur();
     this.fold(false);
     const f = { x: e.clientX, y: e.clientY, from: [e.clientX, e.clientY], moved: false, row: 0 };
     const free = !this.stick.hidden;
@@ -277,8 +332,14 @@ export class Touch {
     // In the world the game first looks whether something lies there.
     const { state } = this;
     const button = f.looks || state & TALKS ? 2 : state & READS ? 0 : 1;
-    this.event(PLACE, ...this.place(e));
-    this.event(TAP, ...this.place(e), button);
+    const at = this.place(e);
+    const field = this.fieldAt(at);
+    if (field) this.write(field);
+    else this.text.blur();
+    // A chat line is already accepting text. A click behind it uses a tool.
+    if (state & WORLD && state & WRITES && !(state & BAG)) return;
+    this.event(PLACE, ...at);
+    this.event(TAP, ...at, button);
   }
 
   /// Where the stick stands, from its middle, as the four keys for walking.
@@ -309,6 +370,7 @@ export class Touch {
   }
 
   blur() {
+    this.text.blur();
     this.letGo();
     this.event(BLUR);
   }

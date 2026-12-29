@@ -1,0 +1,106 @@
+diff --git a/apps/forger/src/game.rs b/apps/forger/src/game.rs
+index 8775a84aca..2a361deeb3 100644
+--- a/apps/forger/src/game.rs
++++ b/apps/forger/src/game.rs
+@@ -715,6 +715,7 @@ fn blit_frame_to_canvas(s: &mut crate::state::GameState, draw_hud: bool) {
+ }
+
+ fn draw_overlay_if_needed(s: &mut crate::state::GameState, draw_hud: bool) {
++    crate::touch::clear_fields();
+     if let Some(intro) = &s.intro {
+         return crate::intro::draw(&crate::paint::Painter::new(&s.canvas), intro);
+     }
+diff --git a/apps/forger/src/menu/view.rs b/apps/forger/src/menu/view.rs
+index 20251fccad..550f000bfe 100644
+--- a/apps/forger/src/menu/view.rs
++++ b/apps/forger/src/menu/view.rs
+@@ -182,6 +182,7 @@ impl View<'_> {
+     #[allow(clippy::too_many_arguments)]
+     fn line(&mut self, x: i32, y: i32, w: i32, hint: &str, text: &mut String, most: usize, hidden: bool) -> bool {
+         let (chosen, _) = self.control(x, y, w, 34);
++        crate::touch::field([x, y, w, 34], chosen);
+         if chosen {
+             self.writing = true;
+             if self.input.erase {
+diff --git a/apps/forger/src/touch.rs b/apps/forger/src/touch.rs
+index 1741a168de..10c42fee4b 100644
+--- a/apps/forger/src/touch.rs
++++ b/apps/forger/src/touch.rs
+@@ -57,3 +57,25 @@ fn row_at(x: i32, y: i32) -> Option<u32> {
+     };
+     ROWS.iter().position(inside).map(|i| i as u32)
+ }
++
++/// Text fields on the current picture. The browser needs the rectangles
++/// before the next gesture, since a worker reply is too late to focus.
++static FIELDS: [[AtomicI32; 5]; 8] = [const { [const { AtomicI32::new(0) }; 5] }; 8];
++static COUNT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
++
++pub fn clear_fields() {
++    COUNT.store(0, Relaxed);
++}
++
++pub fn field([x, y, w, h]: [i32; 4], chosen: bool) {
++    if !on() || w <= 0 || h <= 0 {
++        return;
++    }
++    let i = COUNT.load(Relaxed);
++    if let Some(field) = FIELDS.get(i) {
++        for (slot, value) in field.iter().zip([x, y, w, h, chosen as i32]) {
++            slot.store(value, Relaxed);
++        }
++        COUNT.store(i + 1, Relaxed);
++    }
++}
+diff --git a/apps/forger/src/touch/none.rs b/apps/forger/src/touch/none.rs
+index 865a3d49f9..7d2a47cea0 100644
+--- a/apps/forger/src/touch/none.rs
++++ b/apps/forger/src/touch/none.rs
+@@ -35,3 +35,6 @@ pub const fn leaves() -> bool {
+ pub const fn shrunk(size: u32) -> u32 {
+     size
+ }
++
++pub fn clear_fields() {}
++pub fn field(_place: [i32; 4], _chosen: bool) {}
+diff --git a/apps/forger/src/touch/page.rs b/apps/forger/src/touch/page.rs
+index a349e7bbe1..b03e2d80de 100644
+--- a/apps/forger/src/touch/page.rs
++++ b/apps/forger/src/touch/page.rs
+@@ -74,3 +74,12 @@ pub extern "C" fn forger_tap(x: i32, y: i32) -> u32 {
+     }
+     0
+ }
++
++/// Left, top, width, height, selected. A zero width marks the end.
++#[no_mangle]
++pub extern "C" fn forger_field(index: usize, part: usize) -> i32 {
++    if index >= super::COUNT.load(Relaxed) {
++        return 0;
++    }
++    super::FIELDS[index].get(part).map_or(0, |v| v.load(Relaxed))
++}
+diff --git a/apps/forger/src/ui.rs b/apps/forger/src/ui.rs
+index 8f9d4871b6..8b475f02b8 100644
+--- a/apps/forger/src/ui.rs
++++ b/apps/forger/src/ui.rs
+@@ -274,6 +274,7 @@ pub fn inventory_click(inventory: &mut Inventory, page: &mut u8, seek: &mut Seek
+ fn draw_seek(p: &Painter, table: &Table, page: u8, seek: &Seek, age: u32) -> i32 {
+     let [(x, wide), shows @ ..] = seek_places(table, page);
+     let y = table.y + SEEK.0;
++    crate::touch::field([x, y, wide, SEEK.1], seek.writes);
+     p.fill(x, y, wide, SEEK.1, 7, 0x70000000);
+     p.frame(x, y, wide, SEEK.1, 7, 1.0, if seek.writes { ACCENT } else { 0x48FFFFFF });
+     // The end of what is written stays in view.
+diff --git a/apps/forger/src/ui/prompt.rs b/apps/forger/src/ui/prompt.rs
+index 7b5c579610..89f352381a 100644
+--- a/apps/forger/src/ui/prompt.rs
++++ b/apps/forger/src/ui/prompt.rs
+@@ -32,6 +32,7 @@ pub fn draw(s: &GameState) {
+     let (w, h) = (s.canvas_w as i32, s.canvas_h as i32);
+     let p = Painter::new(&s.canvas);
+     let wide = if line.starts_with('/') { (w - 16).min(620) } else { w / 2 };
++    crate::touch::field([8, h - base(s), wide, 24], true);
+     p.fill(8, h - base(s), wide, 24, 6, 0xB0101418);
+     p.text(14, h - base(s) + 5, SIZE, 0xFFFFFFFF, &format!("{}_", line));
+     let hints = console::hints(s);

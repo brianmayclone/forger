@@ -60,6 +60,9 @@ jobs:
       - run: python3 tools/fetch_anyos.py
       - run: python3 tools/data.py
       - run: python3 tools/fetch_voices.py
+      - run: python3 tools/fetch_music.py
+        env:
+          FORGER_MUSIC_KEY: ${{ secrets.FORGER_MUSIC_KEY }}
       - run: python3 tools/build.py $TARGETS
       - run: for target in $TARGETS; do python3 tools/package.py $target; done
       # For browsers: the start page for the website and the large files, which
@@ -79,7 +82,7 @@ jobs:
             dist/ANYOS-COMMIT.txt
           compression-level: 0
           retention-days: 7
-      - run: tar czf shared.tar.gz anyos data
+      - run: tar --exclude=data/music -czf shared.tar.gz anyos data
       - uses: actions/upload-artifact@v7
         with: { name: shared, path: shared.tar.gz, compression-level: 0, retention-days: 1 }
 
@@ -102,6 +105,9 @@ jobs:
       - uses: actions/download-artifact@v8
         with: { name: shared }
       - run: tar xzf shared.tar.gz
+      - run: OPENSSL="$(brew --prefix openssl@3)/bin/openssl" python3 tools/fetch_music.py
+        env:
+          FORGER_MUSIC_KEY: ${{ secrets.FORGER_MUSIC_KEY }}
       - run: rustup target add aarch64-apple-darwin
       - run: python3 tools/build.py aarch64-apple-darwin
       - run: python3 tools/package.py aarch64-apple-darwin

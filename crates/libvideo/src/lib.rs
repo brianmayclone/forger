@@ -59,13 +59,26 @@ mod tests {
     /// Every recording that came with the game, where there are any.
     #[test]
     fn recordings_decode_to_the_end() {
-        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/voices");
-        for language in ["en", "de", "fr", "it"] {
-            for file in std::fs::read_dir(folder.join(language)).into_iter().flatten().flatten() {
+        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        for set in ["voices/en", "voices/de", "voices/fr", "voices/it", "music"] {
+            let path = folder.join(set);
+            if !path.exists() {
+                continue;
+            }
+            let mut songs = 0;
+            for file in std::fs::read_dir(path).unwrap() {
+                let file = file.unwrap();
+                if file.path().extension().is_none_or(|x| x != "ogg") {
+                    continue;
+                }
                 let data = std::fs::read(file.path()).unwrap();
                 let page = data.windows(4).rposition(|w| w == b"OggS").unwrap();
                 let long = u64::from_le_bytes(data[page + 6..page + 14].try_into().unwrap());
                 let mut decoder = AudioDecoder::from_bytes(Arc::new(data)).expect("opens");
+                if set == "music" {
+                    assert_eq!(decoder.channels, 2);
+                    songs += 1;
+                }
                 let (mut pcm, mut frames, mut loudest) = ([0; 1000], 0, 0);
                 while let Some((count, _)) = decoder.next_pcm(&mut pcm).expect("decodes") {
                     frames += count as u64;
@@ -73,6 +86,9 @@ mod tests {
                 }
                 assert!(frames.abs_diff(long) < 4800, "{:?}: {frames} of {long}", file.path());
                 assert!(loudest > 3000, "{:?} is silent", file.path());
+            }
+            if set == "music" {
+                assert_eq!(songs, 8);
             }
         }
     }

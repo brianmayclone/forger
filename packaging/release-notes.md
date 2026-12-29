@@ -21,6 +21,9 @@ New since 0.5.21
   installers include the recordings. You can turn speech off or adjust
   its volume in Settings. Subtitles stay on even when no recording is
   available.
+- **Listen to the landscape.** Eight pieces blend into one another as you
+  enter a village, head underground or watch the weather change. The music
+  gets quieter when someone speaks. Adjust it separately under Sound.
 - **Find your footing in Eikdal.** New campaigns start in green or cool
   country with coal and iron near the station. Smaller orders leave more
   time to explore. Optional hints help with the first two chapters.

@@ -111,9 +111,9 @@ def build(address, program):
     shutil.copy2(ICONS / "macos-ios-1024.png", OUT / "icon-full.png")
     data = ROOT / "data"
     jobs = [("forger.wasm", ROOT / "target" / TARGET / "release" / "forger.wasm", large)]
-    # Voices are optional desktop files. The browser would preload every language.
+    # Speech and music are optional desktop files. The browser would preload every language.
     for file in sorted(data.rglob("*")):
-        if file.is_file() and not file.is_relative_to(data / "voices"):
+        if file.is_file() and file.relative_to(data).parts[0] not in ("voices", "music"):
             jobs.append((f"data/{file.relative_to(data).as_posix()}", file, large))
     with ThreadPoolExecutor(4) as many:
         files = list(many.map(pack, jobs))

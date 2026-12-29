@@ -42,6 +42,11 @@ Desktop versions include spoken campaign lines in English, German, French
 and Italian. Adjust the voice volume or turn speech off in Settings.
 Subtitles remain available, including in the browser.
 
+On desktop, eight instrumental pieces follow the weather, time of day and
+surroundings. The music fades down during conversations. Settings has a
+separate switch and volume control for music. The browser uses subtitles
+and leaves out both sets of recordings.
+
 In the first two chapters, people in the village offer hints when you get
 stuck. You can turn hints off in Settings. New campaigns have coal and iron
 near the station. Existing worlds keep their terrain.
@@ -155,6 +160,8 @@ Linux also needs `libasound2-dev` and `pkg-config`.
 python3 tools/fetch_anyos.py   # newest anyOS main into ./anyos
 python3 tools/data.py          # textures, fonts, translations into ./data
 python3 tools/fetch_voices.py  # optional desktop recordings
+# Optional for desktop builds with a local copy of the Forger soundtrack
+# FORGER_MUSIC=/path/to/music python3 tools/fetch_music.py
 cargo build --release
 FORGER_DATA=$PWD/data target/release/forger
 ```
@@ -189,5 +196,6 @@ picture. Other pushes build nothing.
 
 MIT, see [LICENSE](LICENSE). The crates in use and their licenses are in
 [THIRD-PARTY.md](THIRD-PARTY.md). The font Inter comes with the SIL Open Font
-License. The optional recordings have their own terms in
-`data/voices/LICENSE.txt`.
+License. The game packages include separate terms for the recordings in
+`data/voices/LICENSE.txt` and `data/music/LICENSE.txt`. The soundtrack may
+only be distributed as part of Forger.

@@ -7,8 +7,8 @@ use std::time::Duration;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 
 const RATE: u32 = 48_000;
-/// Half a second, more is refused.
-const ROOM: usize = RATE as usize / 2;
+/// Allow one second of audio during slow frames.
+const ROOM: usize = RATE as usize;
 
 type Frame = [i16; 2];
 

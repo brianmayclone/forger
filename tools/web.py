@@ -111,7 +111,10 @@ def build(address, program):
     shutil.copy2(ICONS / "macos-ios-1024.png", OUT / "icon-full.png")
     data = ROOT / "data"
     jobs = [("forger.wasm", ROOT / "target" / TARGET / "release" / "forger.wasm", large)]
-    jobs += [(f"data/{f.relative_to(data).as_posix()}", f, large) for f in sorted(data.rglob("*")) if f.is_file()]
+    # Voices are optional desktop files. The browser would preload every language.
+    for file in sorted(data.rglob("*")):
+        if file.is_file() and not file.is_relative_to(data / "voices"):
+            jobs.append((f"data/{file.relative_to(data).as_posix()}", file, large))
     with ThreadPoolExecutor(4) as many:
         files = list(many.map(pack, jobs))
     # What the service worker keeps for a start without a connection.

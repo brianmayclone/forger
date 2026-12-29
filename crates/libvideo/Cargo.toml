@@ -1,0 +1,9 @@
+[package]
+name = "libvideo"
+description = "Decodes the spoken lines, in place of the media library of anyOS"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+lewton = "0.10"

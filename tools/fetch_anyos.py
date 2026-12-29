@@ -48,9 +48,10 @@ def from_folder(source):
         old, new = source / path, TARGET / path
         new.parent.mkdir(parents=True, exist_ok=True)
         if old.is_dir():
-            shutil.copytree(old, new)
+            # Use fresh timestamps so Cargo notices changes from older checkouts.
+            shutil.copytree(old, new, copy_function=shutil.copy)
         else:
-            shutil.copy2(old, new)
+            shutil.copy(old, new)
     commit = run("git", "rev-parse", "HEAD", cwd=source)
     changed = run("git", "status", "--porcelain", "--", *PATHS, cwd=source)
     return commit + ("+local" if changed else "")

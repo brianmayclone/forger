@@ -32,6 +32,23 @@ own. This repository makes it a normal program for your computer.
 
 <sub>All pictures are from the game itself, on Linux.</sub>
 
+## The last rail
+
+Choose **Campaign** and begin a new story to arrive in Eikdal. Press Escape
+or click to skip the opening journey. **Replay introduction** in the campaign
+menu shows it again without changing a saved game.
+
+Desktop versions include spoken campaign lines in English, German, French
+and Italian. Adjust the voice volume or turn speech off in Settings.
+Subtitles remain available, including in the browser.
+
+In the first two chapters, people in the village offer hints when you get
+stuck. You can turn hints off in Settings. New campaigns have coal and iron
+near the station. Existing worlds keep their terrain.
+
+For multiplayer, update the host and all players together. This version
+uses protocol 43, including when you load an older save.
+
 ## Download
 
 Get the newest version from the
@@ -137,6 +154,7 @@ Linux also needs `libasound2-dev` and `pkg-config`.
 ```sh
 python3 tools/fetch_anyos.py   # newest anyOS main into ./anyos
 python3 tools/data.py          # textures, fonts, translations into ./data
+python3 tools/fetch_voices.py  # optional desktop recordings
 cargo build --release
 FORGER_DATA=$PWD/data target/release/forger
 ```
@@ -171,4 +189,5 @@ picture. Other pushes build nothing.
 
 MIT, see [LICENSE](LICENSE). The crates in use and their licenses are in
 [THIRD-PARTY.md](THIRD-PARTY.md). The font Inter comes with the SIL Open Font
-License.
+License. The optional recordings have their own terms in
+`data/voices/LICENSE.txt`.

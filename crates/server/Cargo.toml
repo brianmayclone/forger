@@ -25,3 +25,4 @@ libgl_client = { path = "../libgl_client" }
 libnoise = { path = "../../anyos/libs/libnoise", features = ["host"] }
 libphysics_client = { path = "../libphysics_client" }
 libsynth = { path = "../../anyos/libs/libsynth" }
+libvideo = { path = "../libvideo" }

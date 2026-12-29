@@ -5,7 +5,7 @@ name: installers
 # systems build, the installers are published as a release.
 on:
   push:
-    tags: ['v*']
+    tags: ['v[0-9]*']
   workflow_dispatch:
     inputs:
       anyos:
@@ -59,6 +59,7 @@ jobs:
           rustup target add x86_64-pc-windows-gnullvm aarch64-pc-windows-gnullvm wasm32-wasip1-threads
       - run: python3 tools/fetch_anyos.py
       - run: python3 tools/data.py
+      - run: python3 tools/fetch_voices.py
       - run: python3 tools/build.py $TARGETS
       - run: for target in $TARGETS; do python3 tools/package.py $target; done
       # For browsers: the start page for the website and the large files, which

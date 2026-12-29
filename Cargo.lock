@@ -90,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "anyos_std"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "forger_platform",
  "forger_update",
@@ -823,7 +823,7 @@ checksum = "aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b"
 
 [[package]]
 name = "forger"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyos_std",
  "forger_platform",
@@ -839,7 +839,7 @@ dependencies = [
 
 [[package]]
 name = "forger_dlss"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "ash",
  "cc",
@@ -847,7 +847,7 @@ dependencies = [
 
 [[package]]
 name = "forger_platform"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "arboard",
  "cpal",
@@ -863,7 +863,7 @@ dependencies = [
 
 [[package]]
 name = "forger_server"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyos_std",
  "libanyui_client",
@@ -878,7 +878,7 @@ dependencies = [
 
 [[package]]
 name = "forger_trace"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "ash",
  "forger_dlss",
@@ -887,7 +887,7 @@ dependencies = [
 
 [[package]]
 name = "forger_update"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "ed25519-compact",
  "flate2",
@@ -1241,7 +1241,7 @@ dependencies = [
 
 [[package]]
 name = "libanyui_client"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "ab_glyph",
  "forger_platform",
@@ -1255,7 +1255,7 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "libconf_schema"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "anyos_std",
 ]
@@ -1266,7 +1266,7 @@ version = "0.1.0"
 
 [[package]]
 name = "libgl_client"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "forger_platform",
  "forger_trace",
@@ -1313,7 +1313,7 @@ dependencies = [
 
 [[package]]
 name = "libphysics_client"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "libphysics",
 ]
@@ -1355,7 +1355,7 @@ dependencies = [
 
 [[package]]
 name = "libvideo"
-version = "0.5.0"
+version = "0.6.0"
 dependencies = [
  "lewton",
 ]

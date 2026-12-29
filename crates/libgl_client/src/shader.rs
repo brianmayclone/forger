@@ -14,7 +14,9 @@ const TAKEN: [&str; 24] = [
 fn word(name: &str, vertex: bool) -> String {
     match name {
         "attribute" => "in".into(),
-        "varying" => if vertex { "out" } else { "in" }.into(),
+        // With several samples a point may lie beside the triangle. Then the
+        // value comes from inside, or pictures would be read past their edge.
+        "varying" => if vertex { "centroid out" } else { "centroid in" }.into(),
         "texture2D" | "texture2DArray" => "texture".into(),
         "texture2DLod" | "texture2DLodEXT" => "textureLod".into(),
         "gl_FragColor" => "forgerColor".into(),
@@ -141,13 +143,13 @@ mod tests {
     #[test]
     fn words_change_and_the_rest_stays() {
         let out = translate("varying vec2 flat;\nvoid main() { gl_FragColor = texture2D(uMap, flat) * 1.0; }", false);
-        assert!(out.contains("in vec2 forger_flat;\nvoid main() { forgerColor = texture(uMap, forger_flat) * 1.0; }"), "{out}");
+        assert!(out.contains("centroid in vec2 forger_flat;\nvoid main() { forgerColor = texture(uMap, forger_flat) * 1.0; }"), "{out}");
     }
 
     #[test]
     fn vertices_are_turned_over() {
         let out = translate("attribute vec3 aAt;\nvarying float vX;\nvoid main() { vX = aAt.x; }", true);
-        assert!(out.contains("in vec3 aAt;\nout float vX;\nvoid forgerMain() {"), "{out}");
+        assert!(out.contains("in vec3 aAt;\ncentroid out float vX;\nvoid forgerMain() {"), "{out}");
         assert!(out.ends_with("gl_Position.y = -gl_Position.y;\n}\n"));
     }
 }

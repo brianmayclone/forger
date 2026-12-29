@@ -24,6 +24,12 @@ def texts(folders):
             found.setdefault(file.read_text("utf-8", "replace").strip(), []).append(" ".join(crate))
         if not files:
             found.setdefault("No text in the package, see THIRD-PARTY.md for the license.", []).append(" ".join(crate))
+    # Code that is no crate.
+    client = ROOT / "crates" / "libgl_client" / "src"
+    found[(client / "smaa" / "LICENSE.txt").read_text("utf-8").strip()] = ["SMAA"]
+    notes = (ROOT / "anyos" / "apps" / "forger" / "src" / "render" / "fsr.rs").read_text("utf-8").splitlines()
+    notes = [line[4:] for line in notes if line.startswith("//!")]
+    found["\n".join(notes[next(i for i, line in enumerate(notes) if line.startswith("Copyright")):])] = ["FidelityFX Super Resolution"]
     return "\n\n".join(f"{'=' * 78}\n{', '.join(dict.fromkeys(names))}\n{'=' * 78}\n\n{text}" for text, names in found.items()) + "\n"
 
 

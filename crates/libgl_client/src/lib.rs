@@ -18,8 +18,10 @@ mod rays;
 #[cfg(target_family = "wasm")]
 #[path = "rays/none.rs"]
 mod rays;
+mod samples;
 mod shader;
 mod shadow;
+mod smaa;
 mod state;
 mod target;
 mod texture;
@@ -28,8 +30,10 @@ pub use constants::*;
 pub use draw::*;
 pub use math::*;
 pub use rays::*;
+pub use samples::*;
 pub use shader::*;
 pub use shadow::*;
+pub use smaa::*;
 pub use state::*;
 pub use target::*;
 pub use texture::*;

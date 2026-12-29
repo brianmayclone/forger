@@ -6,8 +6,9 @@ use std::ffi::{c_char, CString};
 use crate::{constants::*, gl};
 
 /// Names that ES leaves free and the desktop does not.
-const TAKEN: [&str; 24] = [
+const TAKEN: [&str; 30] = [
     "flat", "smooth", "noperspective", "centroid", "patch", "sample", "layout", "texture", "common", "partition", "active", "filter",
+    "long", "short", "double", "half", "fixed", "class",
     "input", "output", "buffer", "shared", "resource", "precise", "invariant", "unsigned", "switch", "case", "default", "uint",
 ];
 

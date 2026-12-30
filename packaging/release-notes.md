@@ -19,6 +19,8 @@ New since 0.6.24
   Linux.
 - **Moonlight on water** is a soft path that glitters close by, not a row of
   hard white stripes.
+- **Rock on slopes** comes through the grass with clear, uneven edges instead
+  of blurred slanted streaks.
 - With ray tracing, narrow banks and ridges no longer turn black.
 
 Coming from a version before 0.6.24, the first start of an older world changes

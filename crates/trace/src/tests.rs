@@ -162,3 +162,32 @@ fn a_hoop_shines_to_all_sides() {
     let (low, high) = sides.iter().fold((9.0f32, 0.0f32), |(l, h), s| (l.min(*s), h.max(*s)));
     assert!(low > 1.5 && high < low * 1.25 && far < low * 0.35);
 }
+
+/// Smooth directions of a narrow ridge may point away from who looks at it.
+#[test]
+fn ground_that_seems_to_look_away_is_not_dark() {
+    if std::env::var_os("FORGER_RT").is_none() {
+        return;
+    }
+    let (w, h) = (32usize, 32usize);
+    let lit = |ground: Vec<f32>| {
+        let mut t = Tracer::open(true).unwrap();
+        t.put(1, &ground).unwrap();
+        // Looks down at a slant, towards smaller x.
+        let view = View { eye: [4.0, 3.0, 0.0], right: [0.0, 0.0, -1.0], up: [-0.6, 0.8, 0.0], ahead: [-0.8, -0.6, 0.0], tan: 0.2, aspect: 1.0, sun: [0.0, 1.0, 0.0], sunlight: [2.0; 3], sky: [0.5; 3], bounce: [0.5; 3], ..View::default() };
+        let mut out = Vec::new();
+        for _ in 0..24 {
+            out = t.picture(&view, w as u32, h as u32).unwrap().to_vec();
+        }
+        point(&out, w, 16, 16)
+    };
+    let (x, z) = ([40.0, 0.0, 0.0], [0.0, 0.0, 40.0]);
+    let corner = [-20.0, 0.0, -20.0];
+    let flat = lit(square(corner, z, x, [0.0, 1.0, 0.0], 0));
+    let ridge = lit(square(corner, z, x, [-0.97, 0.24, 0.0], 0));
+    // The far side of a wall that stands back to back with another.
+    let behind = lit(square(corner, x, z, [0.0, -1.0, 0.0], 0));
+    eprintln!("flat {flat:?}, ridge {ridge:?}, behind {behind:?}");
+    assert!(flat[1] > 0.45 && ridge[1] > 0.45 && behind[1] > 0.45);
+    assert!(flat[3] > 0.99 && ridge[3] > 0.99 && behind[3] > 0.99);
+}

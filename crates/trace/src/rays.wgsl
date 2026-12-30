@@ -116,6 +116,8 @@ struct Hit {
     material: u32,
     leafy: f32,
     light: f32,
+    // Seen from the side that is drawn.
+    outside: bool,
 }
 
 fn follow(start: vec3<f32>, way: vec3<f32>, far: f32) -> Hit {
@@ -124,12 +126,12 @@ fn follow(start: vec3<f32>, way: vec3<f32>, far: f32) -> Hit {
     rayQueryProceed(&q);
     let found = rayQueryGetCommittedIntersection(&q);
     if found.kind == RAY_QUERY_INTERSECTION_NONE {
-        return Hit(0.0, vec3<f32>(0.0), 0u, 0.0, 0.0);
+        return Hit(0.0, vec3<f32>(0.0), 0u, 0.0, 0.0, true);
     }
     let t = triangles[found.instance_custom_data * STEP + found.primitive_index];
     let b = found.barycentrics;
     let n = normal_of(t.normals[0]) * (1.0 - b.x - b.y) + normal_of(t.normals[1]) * b.x + normal_of(t.normals[2]) * b.y;
-    return Hit(max(found.t, 0.0001), normalize(n), t.stuff & 255u, f32(t.stuff >> 8u & 255u) / 255.0, f32(t.stuff >> 16u & 255u) / 64.0);
+    return Hit(max(found.t, 0.0001), normalize(n), t.stuff & 255u, f32(t.stuff >> 8u & 255u) / 255.0, f32(t.stuff >> 16u & 255u) / 64.0, found.front_face);
 }
 
 // Distance to what stands in the way, 0 if nothing does.
@@ -337,10 +339,12 @@ fn trace(@builtin(global_invocation_id) id: vec3<u32>) {
     let leaf = hit.leafy > 0.1;
     // Two walls may stand back to back in the same place, then the ray may
     // find the one that looks away. Leaves have two sides. Normals of round
-    // things may lean away a little.
+    // things may lean away a little, those of narrow ridges a lot: they only
+    // turn as far as they have to, or light would be looked for in the ground.
     var n = hit.normal;
-    if !leaf && dot(n, ray) > 0.3 {
-        n = -n;
+    let lean = dot(n, ray);
+    if !leaf && lean > 0.3 {
+        n = select(-n, normalize(n - ray * (lean + 0.05)), hit.outside);
     }
     seen[i] = vec4<f32>(n, hit.distance);
     if hit.distance == 0.0 {

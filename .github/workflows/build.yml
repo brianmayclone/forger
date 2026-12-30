@@ -2,7 +2,7 @@ name: installers
 
 # Computer time costs money. So this runs only when a version is tagged or
 # somebody starts it, builds once and leaves tests to the developers. If all
-# systems build, the installers are published as a release.
+# systems build, the installers are published as a release to be tried.
 on:
   push:
     tags: ['v[0-9]*']
@@ -143,7 +143,10 @@ jobs:
           # Without a signature nobody would get this version by itself.
           printf '%s\n' "$UPDATE_KEY" | python3 ../tools/sign_update.py "$tag"
           sed "s/@COMMIT@/$commit/g" ../packaging/release-notes.md > ../notes.md
-          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Forger ${tag#v}" --notes-file ../notes.md *
+          # Installed games look only at the latest release. This one becomes it
+          # by hand, once its packages have been started:
+          #   gh release edit TAG --prerelease=false --latest
+          gh release create "$tag" --prerelease --latest=false --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Forger ${tag#v}" --notes-file ../notes.md *
 
   # The files of the version for browsers. Does nothing before GitHub Pages is
   # switched on for the repository.

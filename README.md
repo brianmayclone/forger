@@ -52,7 +52,7 @@ stuck. You can turn hints off in Settings. New campaigns have coal and iron
 near the station. Existing worlds keep their terrain.
 
 For multiplayer, update the host and all players together. This version
-uses protocol 45, including when you load an older save.
+uses protocol 46, including when you load an older save.
 
 ## Download
 

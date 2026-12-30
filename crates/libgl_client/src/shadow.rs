@@ -147,10 +147,12 @@ impl Shadow {
         while gl.get_error() != 0 {}
         let (framebuffer, texture) = map(self.size);
         let mut works = gl.check_framebuffer_status(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && gl.get_error() == 0;
-        if works {
-            self.copy(self.framebuffer, framebuffer);
-            self.copy(framebuffer, self.framebuffer);
-            works = gl.get_error() == 0;
+        // Nothing comes back from a copy that failed, the first map is good.
+        for (from, into) in [(self.framebuffer, framebuffer), (framebuffer, self.framebuffer)] {
+            if works {
+                self.copy(from, into);
+                works = gl.get_error() == 0;
+            }
         }
         if works {
             return Some(Still { framebuffer, texture, ready: false });

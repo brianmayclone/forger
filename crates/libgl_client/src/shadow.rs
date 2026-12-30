@@ -5,6 +5,7 @@ use std::cell::RefCell;
 use std::ptr::null;
 
 use crate::{constants::*, gl};
+use forger_platform::gl as raw;
 
 /// Points of the map as the game knows it. It makes the edges that soft.
 const SIZE: u32 = 1024;
@@ -20,6 +21,8 @@ type Mat4 = [f32; 16];
 struct Shadow {
     framebuffer: u32,
     texture: u32,
+    /// What stands still, with a map of its own as soon as it is asked for.
+    still: Option<Still>,
     light: Mat4,
     active: bool,
     ready: bool,
@@ -28,6 +31,16 @@ struct Shadow {
     anchor: Option<V3>,
     /// Points along a side, 0 before the first pass.
     size: u32,
+    /// The card cannot keep up with the finest map.
+    spare: bool,
+}
+
+/// The map without anything that moves.
+struct Still {
+    framebuffer: u32,
+    texture: u32,
+    /// Whether it belongs to the light of now.
+    ready: bool,
 }
 
 thread_local! {
@@ -108,25 +121,53 @@ impl Shadow {
     fn create(&mut self) {
         let gl = gl();
         self.size = best_size();
-        let size = self.size as i32;
-        gl.gen_textures(1, &mut self.texture);
-        gl.bind_texture(GL_TEXTURE_2D, self.texture);
-        for (key, value) in [
-            (GL_TEXTURE_MIN_FILTER, GL_NEAREST),
-            (GL_TEXTURE_MAG_FILTER, GL_NEAREST),
-            (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE),
-            (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE),
-        ] {
-            gl.tex_parameteri(GL_TEXTURE_2D, key, value as i32);
+        if self.spare {
+            self.size = (self.size / 2).max(SIZE);
         }
-        gl.tex_image_2d(GL_TEXTURE_2D, 0, 0x81A6, size, size, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, null());
-        gl.gen_framebuffers(1, &mut self.framebuffer);
-        gl.bind_framebuffer(GL_FRAMEBUFFER, self.framebuffer);
-        gl.framebuffer_texture_2d(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, self.texture, 0);
-        // Only depth, no colours.
-        gl.draw_buffer(0);
-        gl.read_buffer(0);
+        (self.framebuffer, self.texture) = map(self.size);
     }
+
+    fn release(&mut self) {
+        let still = self.still.take().map(|s| (s.framebuffer, s.texture));
+        for (framebuffer, texture) in [Some((self.framebuffer, self.texture)), still].into_iter().flatten() {
+            gl().delete_framebuffers(1, &framebuffer);
+            gl().delete_textures(1, &texture);
+        }
+        (self.framebuffer, self.texture, self.ready) = (0, 0, false);
+    }
+
+    /// Copy the depth of one framebuffer into the other.
+    fn copy(&self, from: u32, into: u32) {
+        let (gl, size) = (gl(), self.size as i32);
+        gl.bind_framebuffer(raw::READ_FRAMEBUFFER, from);
+        gl.bind_framebuffer(raw::DRAW_FRAMEBUFFER, into);
+        gl.blit_framebuffer(0, 0, size, size, 0, 0, size, size, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
+        crate::bind_framebuffer(GL_FRAMEBUFFER, self.framebuffer);
+    }
+}
+
+/// A framebuffer that has only depth, and its texture.
+fn map(size: u32) -> (u32, u32) {
+    let (gl, size) = (gl(), size as i32);
+    let (mut framebuffer, mut texture) = (0, 0);
+    gl.gen_textures(1, &mut texture);
+    gl.bind_texture(GL_TEXTURE_2D, texture);
+    for (key, value) in [
+        (GL_TEXTURE_MIN_FILTER, GL_NEAREST),
+        (GL_TEXTURE_MAG_FILTER, GL_NEAREST),
+        (GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE),
+        (GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE),
+    ] {
+        gl.tex_parameteri(GL_TEXTURE_2D, key, value as i32);
+    }
+    gl.tex_image_2d(GL_TEXTURE_2D, 0, 0x81A6, size, size, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, null());
+    gl.gen_framebuffers(1, &mut framebuffer);
+    gl.bind_framebuffer(GL_FRAMEBUFFER, framebuffer);
+    gl.framebuffer_texture_2d(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, texture, 0);
+    // Only depth, no colours.
+    gl.draw_buffer(0);
+    gl.read_buffer(0);
+    (framebuffer, texture)
 }
 
 /// Draw what throws shadows after this. Light comes from the first point.
@@ -144,6 +185,57 @@ pub fn shadow_pass_begin(lx: f32, ly: f32, lz: f32, tx: f32, ty: f32, tz: f32, r
         crate::bind_framebuffer(GL_FRAMEBUFFER, s.framebuffer);
         crate::viewport(0, 0, s.size as i32, s.size as i32);
         gl().clear(GL_DEPTH_BUFFER_BIT);
+        (s.active, s.ready) = (true, false);
+        if let Some(still) = &mut s.still {
+            still.ready = false;
+        }
+        true
+    })
+}
+
+/// Whether the map should be half as fine, for a card that cannot keep up.
+/// There is none until the next pass if that changes.
+pub fn shadow_spare(spare: bool) {
+    SHADOW.with(|s| {
+        let s = &mut *s.borrow_mut();
+        if s.spare != spare && !s.active {
+            s.spare = spare;
+            if s.framebuffer != 0 {
+                s.release();
+            }
+        }
+    });
+}
+
+/// All that stands still is drawn: keep it for `shadow_pass_again`.
+pub fn shadow_pass_keep() {
+    SHADOW.with(|s| {
+        let s = &mut *s.borrow_mut();
+        if !s.active {
+            return;
+        }
+        if s.still.is_none() {
+            let (framebuffer, texture) = map(s.size);
+            s.still = Some(Still { framebuffer, texture, ready: false });
+        }
+        if let Some(still) = &s.still {
+            s.copy(s.framebuffer, still.framebuffer);
+        }
+        if let Some(still) = &mut s.still {
+            still.ready = true;
+        }
+    });
+}
+
+/// Begin another pass with the light of the last one and what was kept then.
+/// False if there is nothing.
+pub fn shadow_pass_again() -> bool {
+    SHADOW.with(|s| {
+        let s = &mut *s.borrow_mut();
+        let Some(still) = s.still.as_ref().filter(|still| still.ready && s.ready) else { return false };
+        s.before = crate::VIEWPORT.get();
+        s.copy(still.framebuffer, s.framebuffer);
+        crate::viewport(0, 0, s.size as i32, s.size as i32);
         (s.active, s.ready) = (true, false);
         true
     })

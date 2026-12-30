@@ -41,7 +41,7 @@ menu shows it again without changing a saved game.
 Campaign lines are spoken in English, German, French and Italian. Adjust the voice volume or turn speech off in Settings.
 Subtitles stay on.
 
-Eight instrumental pieces follow the weather, time of day and
+Twelve instrumental pieces follow the weather, time of day and
 surroundings. The music fades down during conversations. Settings has a
 separate switch and volume control for music. The browser
 fetches both while you play: your language, chapter by chapter, and each piece

@@ -57,4 +57,4 @@ def install(kind, read):
 
 if __name__ == "__main__":
     folder = os.environ.get("FORGER_VOICES")
-    install("voices", local(folder) if folder else network(f"{RELEASES}/audio-1/voices.zip"))
+    install("voices", local(folder) if folder else network(f"{RELEASES}/audio-3/voices.zip"))

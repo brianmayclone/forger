@@ -24,7 +24,7 @@ def main():
         return
 
     expected = (ROOT / "tools/music.bin.sha256").read_text().split()[0]
-    with urllib.request.urlopen(f"{RELEASES}/audio-2/music.bin", timeout=120) as response:
+    with urllib.request.urlopen(f"{RELEASES}/audio-3/music.bin", timeout=120) as response:
         payload = response.read()
     if hashlib.sha256(payload).hexdigest() != expected:
         raise SystemExit("Incorrect checksum for music.bin")

@@ -200,7 +200,7 @@ picture. Other pushes build nothing.
 ## License
 
 MIT, see [LICENSE](LICENSE). The crates in use and their licenses are in
-[THIRD-PARTY.md](THIRD-PARTY.md). The font Inter comes with the SIL Open Font
+[THIRD-PARTY.md](THIRD-PARTY.md). The fonts Inter and EB Garamond come with the SIL Open Font
 License. The game packages include separate terms for the recordings in
 `data/voices/LICENSE.txt` and `data/music/LICENSE.txt`. The soundtrack may
 only be distributed as part of Forger.

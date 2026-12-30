@@ -23,7 +23,7 @@ permissions:
 jobs:
   start:
     runs-on: ${{ fromJSON('{"windows-x64":"windows-2022","windows-arm64":"windows-11-arm","macos-arm64":"macos-15"}')[inputs.system] }}
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8

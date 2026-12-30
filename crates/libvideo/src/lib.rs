@@ -88,7 +88,7 @@ mod tests {
                 assert!(loudest > 3000, "{:?} is silent", file.path());
             }
             if set == "music" {
-                assert_eq!(songs, 8);
+                assert_eq!(songs, 12);
             }
         }
     }

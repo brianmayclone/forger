@@ -12,6 +12,9 @@ on:
         description: Where to start
         type: choice
         options: [windows-x64, windows-arm64, macos-arm64]
+      from:
+        description: Windows only, a published version such as v0.6.23 that has to update itself
+        default: ''
 
 permissions:
   contents: read
@@ -20,7 +23,7 @@ permissions:
 jobs:
   start:
     runs-on: ${{ fromJSON('{"windows-x64":"windows-2022","windows-arm64":"windows-11-arm","macos-arm64":"macos-15"}')[inputs.system] }}
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
@@ -39,8 +42,9 @@ jobs:
       - name: Install and start on Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        env: { GALLIUM_DRIVER: llvmpipe }
+        env: { GALLIUM_DRIVER: llvmpipe, FROM: '${{ inputs.from }}', GH_TOKEN: '${{ github.token }}' }
         run: |
+          if ($env:FROM) { Remove-Item *-setup.exe; gh release download $env:FROM -p "forger-${{ inputs.system }}-setup.exe" }
           Start-Process -Wait (Get-Item *-${{ inputs.system }}-setup.exe) /S
           $folder = "$env:LOCALAPPDATA\Programs\Forger"
           $bin = "${{ steps.msys2.outputs.msys2-location }}\${{ inputs.system == 'windows-x64' && 'ucrt64' || 'clangarm64' }}\bin"
@@ -48,7 +52,8 @@ jobs:
           # First in PATH, these computers also have other libraries of the same names.
           $python = (Get-Command python).Source
           $env:PATH = "$bin;$env:PATH"
-          & $python tools/play_package.py "$folder\Forger.exe" pictures title
+          if ($env:FROM) { & $python tools/try_update.py "$folder\Forger.exe" pictures "$bin\opengl32.dll" "$bin\libgallium_wgl.dll" }
+          else { & $python tools/play_package.py "$folder\Forger.exe" pictures title }
           exit $LASTEXITCODE
       - name: Start on macOS
         if: runner.os == 'macOS'

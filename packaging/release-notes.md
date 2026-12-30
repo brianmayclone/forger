@@ -14,8 +14,9 @@ the game itself.
 
 New since 0.6.24
 
-- **Smoother on slow graphics cards.** The lake and the castle run about a
-  sixth faster on a weak built-in graphics card, measured on Linux.
+- **Smoother on slow graphics cards.** A picture of the lake or the castle
+  takes about a fifth less time on a weak built-in graphics card, measured on
+  Linux.
 - **Moonlight on water** is a soft path that glitters close by, not a row of
   hard white stripes.
 - With ray tracing, narrow banks and ridges no longer turn black.

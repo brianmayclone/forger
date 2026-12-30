@@ -23,6 +23,8 @@ struct Shadow {
     texture: u32,
     /// What stands still, with a map of its own as soon as it is asked for.
     still: Option<Still>,
+    /// There is no room for that.
+    alone: bool,
     light: Mat4,
     active: bool,
     ready: bool,
@@ -133,7 +135,31 @@ impl Shadow {
             gl().delete_framebuffers(1, &framebuffer);
             gl().delete_textures(1, &texture);
         }
-        (self.framebuffer, self.texture, self.ready) = (0, 0, false);
+        (self.framebuffer, self.texture, self.ready, self.alone) = (0, 0, false, false);
+    }
+
+    /// A second map with what is in the first one. `None` if the card has no
+    /// memory for it or cannot copy there and back, then the land is drawn
+    /// each time. Later copies are the same ones, asking again would only make
+    /// the card wait.
+    fn second(&self) -> Option<Still> {
+        let gl = gl();
+        while gl.get_error() != 0 {}
+        let (framebuffer, texture) = map(self.size);
+        let mut works = gl.check_framebuffer_status(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && gl.get_error() == 0;
+        if works {
+            self.copy(self.framebuffer, framebuffer);
+            self.copy(framebuffer, self.framebuffer);
+            works = gl.get_error() == 0;
+        }
+        if works {
+            return Some(Still { framebuffer, texture, ready: false });
+        }
+        crate::bind_framebuffer(GL_FRAMEBUFFER, self.framebuffer);
+        gl.delete_framebuffers(1, &framebuffer);
+        gl.delete_textures(1, &texture);
+        while gl.get_error() != 0 {}
+        None
     }
 
     /// Copy the depth of one framebuffer into the other.
@@ -214,12 +240,11 @@ pub fn shadow_pass_keep() {
         if !s.active {
             return;
         }
-        if s.still.is_none() {
-            let (framebuffer, texture) = map(s.size);
-            s.still = Some(Still { framebuffer, texture, ready: false });
-        }
         if let Some(still) = &s.still {
             s.copy(s.framebuffer, still.framebuffer);
+        } else if !s.alone {
+            s.still = s.second();
+            s.alone = s.still.is_none();
         }
         if let Some(still) = &mut s.still {
             still.ready = true;

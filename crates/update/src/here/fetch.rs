@@ -11,13 +11,14 @@ use sha2::{Digest, Sha256};
 use super::launch::{self, Place};
 use super::sign::{self, List};
 use super::tag::Tag;
+use super::{Failure, Status};
 
 const HOME: &str = "https://github.com/brianmayclone/forger/releases";
 
-fn curl(arguments: &[&str], url: &str, to: Option<&Path>, seconds: u32) -> Result<Vec<u8>, String> {
+fn request(arguments: &[&str], url: &str, seconds: u32) -> Result<Command, Failure> {
     // Not whatever lies in the folder of the game.
     let mut program = if cfg!(windows) {
-        let root = std::env::var_os("SystemRoot").ok_or("no SystemRoot")?;
+        let root = std::env::var_os("SystemRoot").ok_or(Failure::Unavailable)?;
         Command::new(Path::new(&root).join("System32").join("curl.exe"))
     } else if cfg!(target_os = "macos") {
         Command::new("/usr/bin/curl")
@@ -35,13 +36,19 @@ fn curl(arguments: &[&str], url: &str, to: Option<&Path>, seconds: u32) -> Resul
     if url.starts_with("https:") {
         program.args(["--proto", "=https"]);
     }
-    program.args(arguments);
-    if let Some(to) = to {
-        program.arg("-o").arg(to);
+    #[cfg(test)]
+    if url.starts_with("http://127.0.0.1:") {
+        program.args(["--noproxy", "*"]);
     }
-    let done = program.arg(url).stdin(Stdio::null()).output().map_err(|e| format!("curl: {e}"))?;
+    program.args(arguments);
+    program.arg(url).stdin(Stdio::null());
+    Ok(program)
+}
+
+fn curl(arguments: &[&str], url: &str, seconds: u32) -> Result<Vec<u8>, Failure> {
+    let done = request(arguments, url, seconds)?.output().map_err(|_| Failure::Unavailable)?;
     if !done.status.success() {
-        return Err(String::from_utf8_lossy(&done.stderr).trim().to_string());
+        return Err(Failure::Network);
     }
     Ok(done.stdout)
 }
@@ -77,43 +84,126 @@ fn unpack(file: &Path, to: &Path) -> std::io::Result<()> {
 }
 
 /// The name of a newer version that now waits for the next start.
-pub fn newer() -> Result<Option<String>, String> {
-    let why = |what: &'static str| move |e: std::io::Error| format!("{what}: {e}");
-    let own = super::OWN.and_then(Tag::read).ok_or("no version")?;
-    let key = sign::key().ok_or("no key")?;
-    // For tests: another place, with the same key.
+pub fn newer(mut report: impl FnMut(Status)) -> Result<Option<String>, Failure> {
+    let own = super::OWN.and_then(Tag::read).ok_or(Failure::Unavailable)?;
+    let key = sign::key().ok_or(Failure::Unavailable)?;
     let home = std::env::var("FORGER_UPDATES").unwrap_or_else(|_| HOME.into());
-    let place = Place::find().ok_or("no folder")?;
+    let place = Place::find().ok_or(Failure::Storage)?;
+    check(&home, &place, own, &key, &mut report)
+}
 
-    // The page of the newest release leads to the one with its name.
+fn check(home: &str, place: &Place, own: Tag, key: &ed25519_compact::PublicKey,
+         report: &mut impl FnMut(Status)) -> Result<Option<String>, Failure> {
     let sink = if cfg!(windows) { "NUL" } else { "/dev/null" };
-    let page = curl(&["-I", "-w", "%{redirect_url}"], &format!("{home}/latest"), Some(Path::new(sink)), 30)?;
-    let page = String::from_utf8_lossy(&page).trim().to_string();
-    let name = page.rsplit('/').next().unwrap_or_default();
-    let tag = Tag::read(name).ok_or("the newest release has no name")?;
-    if tag <= own || place.bad() == Some(tag) {
+    let page = curl(&["-I", "-o", sink, "-w", "%{redirect_url}"], &format!("{home}/latest"), 30)?;
+    let page = String::from_utf8_lossy(&page);
+    let name = page.trim().rsplit('/').next().unwrap_or_default();
+    let tag = Tag::read(name).ok_or(Failure::Unavailable)?;
+    if tag <= own {
         return Ok(None);
+    }
+    if place.bad() == Some(tag) {
+        return Err(Failure::Start);
     }
     if place.waiting() == Some(tag) {
         return Ok(Some(name.into()));
     }
 
-    let load = |file: &str| curl(&["-L", "--max-filesize", "65536"], &format!("{home}/download/{name}/{file}"), None, 60);
-    let list = List::read(&key, &load("update.txt")?, &load("update.sig")?, name)?;
-    let (archive, wanted) = list.archive().ok_or("there is nothing for this system")?;
-    let work = place.fresh().map_err(why("folder"))?;
-    let file = work.join("archive");
-    curl(&["-L", "--max-filesize", "500000000"], &format!("{home}/download/{name}/{archive}"), Some(&file), 3600)?;
-    if &sum(&file).map_err(why("archive"))? != wanted {
-        let _ = fs::remove_dir_all(&work);
-        return Err("the archive is not the signed one".into());
-    }
-    let program = work.join("program");
-    unpack(&file, &program).map_err(why("archive"))?;
-    if !program.join(launch::PROGRAM).is_file() {
-        return Err("there is no program in the archive".into());
-    }
-    place.keep(&program, name).map_err(why("folder"))?;
+    let load = |file: &str| curl(&["-L", "--max-filesize", "65536"], &format!("{home}/download/{name}/{file}"), 60);
+    let list = List::read(key, &load("update.txt")?, &load("update.sig")?, name).map_err(|_| Failure::Verify)?;
+    let (archive, wanted) = list.archive().ok_or(Failure::Unavailable)?;
+    let work = place.fresh().map_err(|_| Failure::Storage)?;
+    let result = (|| {
+        let file = work.join("archive");
+        download(&format!("{home}/download/{name}/{archive}"), &file, report)?;
+        report(Status::Verifying);
+        if &sum(&file).map_err(|_| Failure::Storage)? != wanted {
+            return Err(Failure::Verify);
+        }
+        report(Status::Unpacking);
+        let program = work.join("program");
+        unpack(&file, &program).map_err(|e| match e.kind() {
+            std::io::ErrorKind::InvalidData | std::io::ErrorKind::UnexpectedEof => Failure::Verify,
+            _ => Failure::Storage,
+        })?;
+        if !program.join(launch::PROGRAM).is_file() {
+            return Err(Failure::Verify);
+        }
+        place.keep(&program, name).map_err(|e| match e.kind() {
+            std::io::ErrorKind::WouldBlock | std::io::ErrorKind::PermissionDenied => Failure::Busy,
+            _ if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) => Failure::Busy,
+            _ => Failure::Storage,
+        })?;
+        Ok(Some(name.into()))
+    })();
     let _ = fs::remove_dir_all(&work);
-    Ok(Some(name.into()))
+    result
 }
+
+// Only the final response describes the archive. Redirects have their own sizes.
+fn length(headers: &str) -> Option<u64> {
+    let final_response = headers.rsplit("HTTP/").next()?;
+    let mut lines = final_response.lines();
+    if lines.next()?.split_whitespace().nth(1)? != "200" {
+        return None;
+    }
+    lines.find_map(|line| {
+        let (key, value) = line.split_once(':')?;
+        key.eq_ignore_ascii_case("content-length").then(|| value.trim().parse().ok()).flatten()
+    }).filter(|&n| n > 0)
+}
+
+fn download(url: &str, file: &Path, report: &mut impl FnMut(Status)) -> Result<(), Failure> {
+    use std::io::{Read, Write};
+    const LIMIT: u64 = 500_000_000;
+    let headers = file.with_extension("headers");
+    let mut output = File::create(file).map_err(|_| Failure::Storage)?;
+    report(Status::Downloading { bytes: 0, total: None });
+    let mut child = request(&["-L", "--max-filesize", &LIMIT.to_string()], url, 3600)?
+        .arg("-D").arg(&headers).stdout(Stdio::piped()).stderr(Stdio::null())
+        .spawn().map_err(|_| Failure::Unavailable)?;
+    let mut body = child.stdout.take().unwrap();
+    let result = (|| {
+        let mut buf = [0; 65536];
+        let mut bytes = 0;
+        let mut total = None;
+        loop {
+            let count = body.read(&mut buf).map_err(|_| Failure::Network)?;
+            if count == 0 {
+                break;
+            }
+            if bytes == 0 {
+                total = fs::read_to_string(&headers).ok().and_then(|h| length(&h));
+                let _ = fs::remove_file(&headers);
+            }
+            bytes += count as u64;
+            if bytes > LIMIT {
+                return Err(Failure::Unavailable);
+            }
+            output.write_all(&buf[..count]).map_err(|_| Failure::Storage)?;
+            report(Status::Downloading { bytes, total });
+        }
+        Ok(())
+    })();
+    drop(body);
+    if result.is_err() {
+        let _ = child.kill();
+    }
+    let done = child.wait();
+    result?;
+    if !done.is_ok_and(|s| s.success()) {
+        return Err(Failure::Network);
+    }
+    Ok(())
+}
+
+#[test]
+fn redirect_lengths_are_not_progress() {
+    let first = "HTTP/1.1 302 Found\r\nContent-Length: 17\r\n\r\n";
+    assert_eq!(length(first), None);
+    assert_eq!(length(&format!("{first}HTTP/2 200\r\ncontent-length: 8123\r\n")), Some(8123));
+    assert_eq!(length(&format!("{first}HTTP/2 200\r\nTransfer-Encoding: chunked\r\n")), None);
+}
+
+#[cfg(test)]
+mod tests;

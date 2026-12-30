@@ -7,11 +7,13 @@
 //! - `tries`: how often it was started without a sign of life
 //! - `bad`: the version that did not start and is not tried again
 //! - `lock`: held by every game that runs from `current`
+//! - `update-lock`: serializes changes to the two program folders
+//! - `old` and `next-old`: previous folders during replacement
 //! - `work-…`: being loaded
 
 use std::fs::{self, File};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -35,7 +37,75 @@ const TRIES: u32 = 3;
 /// After this time a start counts as good.
 const ALIVE: Duration = Duration::from_secs(20);
 
-pub struct Place(PathBuf);
+// Antivirus scanners and recently exited games can briefly hold files open.
+// Windows ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION, ERROR_LOCK_VIOLATION.
+fn busy(error: &io::Error) -> bool {
+    matches!(error.raw_os_error(), Some(5 | 32 | 33))
+}
+
+// The lock and all moves in one handover share a single wait budget.
+fn retry<T>(waits: &mut u32, mut action: impl FnMut() -> io::Result<T>,
+            transient: impl Fn(&io::Error) -> bool) -> io::Result<T> {
+    loop {
+        match action() {
+            Err(error) if *waits > 0 && transient(&error) => {
+                *waits -= 1;
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            result => return result,
+        }
+    }
+}
+
+fn move_folder(from: &Path, to: &Path, waits: &mut u32) -> io::Result<()> {
+    retry(waits, || fs::rename(from, to), |error| cfg!(windows) && busy(error))
+}
+
+fn discard(folder: &Path, waits: &mut u32) -> io::Result<()> {
+    retry(waits, || fs::remove_dir_all(folder), |error| cfg!(windows) && busy(error))
+}
+
+fn restore(target: &Path, backup: &Path, waits: &mut u32) -> io::Result<()> {
+    if !target.try_exists()? && backup.try_exists()? {
+        move_folder(backup, target, waits)?;
+    }
+    Ok(())
+}
+
+// Caller holds the update lock and has restored interrupted moves first.
+fn replace(source: &Path, target: &Path, backup: &Path, waits: &mut u32) -> io::Result<()> {
+    let previous = target.try_exists()?;
+    if previous {
+        if backup.try_exists()? {
+            discard(backup, waits)?;
+        }
+        move_folder(target, backup, waits)?;
+    }
+    if let Err(error) = move_folder(source, target, waits) {
+        if previous {
+            // Even with no waits left we try once. If that fails, the backup
+            // stays in place for recovery at the next start.
+            restore(target, backup, waits)?;
+        }
+        return Err(error);
+    }
+    if previous {
+        let _ = discard(backup, waits);
+    }
+    Ok(())
+}
+
+// Do not depend on the last copy of the descriptor closing. Another
+// thread can be starting a subprocess while the lock is held.
+struct Guard(File);
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+pub struct Place(pub(super) PathBuf);
 
 impl Place {
     pub fn find() -> Option<Self> {
@@ -75,13 +145,25 @@ impl Place {
     }
 
     /// The version in `program` is complete.
-    pub fn keep(&self, program: &std::path::Path, name: &str) -> io::Result<()> {
+    pub fn keep(&self, program: &Path, name: &str) -> io::Result<()> {
         fs::write(program.join(NAME), name)?;
+        let mut waits = if cfg!(windows) { 9 } else { 0 };
+        let _update = self.update_lock(&mut waits)?;
         let next = self.0.join("next");
-        if next.exists() {
-            fs::remove_dir_all(&next)?;
+        let backup = self.0.join("next-old");
+        restore(&next, &backup, &mut waits)?;
+        let tag = Tag::read(name).ok_or(io::ErrorKind::InvalidInput)?;
+        if self.waiting().is_some_and(|pending| pending >= tag) {
+            return Ok(());
         }
-        fs::rename(program, next)
+        replace(program, &next, &backup, &mut waits)
+    }
+
+    fn update_lock(&self, waits: &mut u32) -> io::Result<Guard> {
+        let file = File::options().create(true).write(true).truncate(false).open(self.0.join("update-lock"))?;
+        retry(waits, || file.try_lock().map_err(io::Error::from),
+              |e| e.kind() == io::ErrorKind::WouldBlock)?;
+        Ok(Guard(file))
     }
 
     fn lock(&self) -> io::Result<File> {
@@ -89,18 +171,24 @@ impl Place {
     }
 
     /// Makes `next` the current one, if no game runs from there.
-    fn advance(&self) -> io::Result<()> {
+    fn advance(&self, own: Tag) -> io::Result<(Guard, Guard)> {
+        let again = std::env::var_os(AGAIN).is_some();
+        let mut waits = if again { 99 } else if cfg!(windows) { 9 } else { 0 };
         let lock = self.lock()?;
-        lock.try_lock().map_err(io::Error::from)?;
+        retry(&mut waits, || lock.try_lock().map_err(io::Error::from),
+              |e| again && e.kind() == io::ErrorKind::WouldBlock)?;
+        let lock = Guard(lock);
+        let update = self.update_lock(&mut waits)?;
         let (current, old) = (self.0.join("current"), self.0.join("old"));
-        let _ = fs::remove_dir_all(&old);
-        if current.exists() {
-            fs::rename(&current, &old)?;
+        let next = self.0.join("next");
+        restore(&current, &old, &mut waits)?;
+        restore(&next, &self.0.join("next-old"), &mut waits)?;
+        // A concurrent downloader may have changed the candidate.
+        if self.waiting().is_some_and(|tag| tag > own && Some(tag) > self.current() && Some(tag) != self.bad()) {
+            replace(&next, &current, &old, &mut waits)?;
+            let _ = fs::remove_file(self.0.join("tries"));
         }
-        fs::rename(self.0.join("next"), current)?;
-        let _ = fs::remove_file(self.0.join("tries"));
-        let _ = fs::remove_dir_all(old);
-        Ok(())
+        Ok((lock, update))
     }
 
     fn tries(&self) -> u32 {
@@ -110,32 +198,32 @@ impl Place {
     /// The newer version to start instead of `own`, if there is one.
     fn choose(&self, own: Tag) -> Option<PathBuf> {
         let current = self.0.join("current");
-        if self.waiting().is_some_and(|next| next > own && Some(next) > self.current() && Some(next) != self.bad()) {
-            // The game that asked for this start may need a moment to close.
-            let patience = if std::env::var_os(AGAIN).is_some() { 100 } else { 1 };
-            for _ in 0..patience {
-                if self.advance().is_ok() {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(100));
-            }
-        }
+        // A running copy holds a shared lock. If we cannot acquire both
+        // locks we may start that same copy, but must leave its files alone.
+        let guards = self.advance(own).ok();
         let tag = self.current()?;
         if tag <= own {
-            // Somebody has installed a newer one by hand.
-            let _ = fs::remove_dir_all(&current);
+            if guards.is_some() {
+                let _ = fs::remove_dir_all(&current);
+            }
             return None;
         }
         let tries = self.tries();
         if tries >= TRIES {
-            let _ = fs::rename(current.join(NAME), self.0.join("bad"));
-            let _ = fs::remove_dir_all(&current);
-            let _ = fs::remove_file(self.0.join("tries"));
+            if guards.is_some() {
+                let mut waits = if cfg!(windows) { 9 } else { 0 };
+                if move_folder(&current.join(NAME), &self.0.join("bad"), &mut waits).is_ok() {
+                    let _ = discard(&current, &mut waits);
+                    let _ = fs::remove_file(self.0.join("tries"));
+                }
+            }
             return None;
         }
         let program = current.join(PROGRAM);
         program.is_file().then(|| {
-            let _ = fs::write(self.0.join("tries"), (tries + 1).to_string());
+            if guards.is_some() {
+                let _ = fs::write(self.0.join("tries"), (tries + 1).to_string());
+            }
             program
         })
     }
@@ -199,3 +287,6 @@ pub fn restart() -> bool {
     let program = std::env::var_os(FROM).map(PathBuf::from).or_else(|| std::env::current_exe().ok());
     program.is_some_and(|p| Command::new(p).env_remove(FROM).env(AGAIN, "1").spawn().is_ok())
 }
+
+#[cfg(test)]
+mod tests;

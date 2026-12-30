@@ -17,3 +17,9 @@ pub fn look() {}
 pub fn ready() -> bool {
     false
 }
+
+pub fn automatic(_: bool) {}
+pub fn retry() {}
+pub fn status() -> super::Status {
+    super::Status::Idle
+}

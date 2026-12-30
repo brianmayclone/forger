@@ -77,12 +77,17 @@ NVIDIA RTX. Without one the game looks and runs as before.
 > starts. macOS refuses the first start; allow it under System Settings,
 > Privacy & Security, "Open Anyway".
 
-**Updates** come by themselves: the game looks for a newer version when it
-starts, loads it in the background and uses it from the next start on. It
-sends nothing about you, takes only signed versions, and goes back to the
-installed one if a new one does not start. You can turn this off under
-Settings, Game. Versions up to 0.5.0-build.8 cannot do it yet, so please
-install a newer one by hand once.
+**Updates** are checked at startup and every six hours on desktop systems.
+The main menu shows the download percentage or the amount received when
+the size is unknown. Choose **Try again** after a failure. Once the update
+is ready, restart or keep playing until the next launch. Turning off
+automatic updates under Settings, Game stops future checks. An active
+download can finish.
+
+The game sends nothing about you and accepts only signed updates. It falls
+back to the installed version after three unsuccessful starts and skips the
+rejected version on later checks. If you have 0.5.0-build.8 or earlier,
+install a newer version manually once.
 
 The last number of the version rises with every build: 0.5.13 comes after
 0.5.0-build.12, the last one with the old kind of name.

@@ -13,3 +13,25 @@
 mod here;
 
 pub use here::*;
+
+/// Only these messages reach the menu. Paths and tool output stay out of it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Failure {
+    Network,
+    Unavailable,
+    Verify,
+    Storage,
+    Busy,
+    Start,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Status {
+    Idle,
+    Checking,
+    Downloading { bytes: u64, total: Option<u64> },
+    Verifying,
+    Unpacking,
+    Ready,
+    Failed(Failure),
+}

@@ -4,7 +4,7 @@
 //! - `next`: complete, waits for a start
 //! - `current`: what is started, always at the same place, so that firewalls
 //!   and the like ask once and not with every version
-//! - `tries`: how often it was started without a sign of life
+//! - `tries`: release tag and number of starts without a sign of life
 //! - `bad`: the version that did not start and is not tried again
 //! - `lock`: held by every game that runs from `current`
 //! - `update-lock`: serializes changes to the two program folders
@@ -105,6 +105,12 @@ impl Drop for Guard {
     }
 }
 
+// Keep current stable until spawn or exec has opened the selected program.
+struct Selection {
+    program: PathBuf,
+    _lock: Guard,
+}
+
 pub struct Place(pub(super) PathBuf);
 
 impl Place {
@@ -192,25 +198,38 @@ impl Place {
     }
 
     fn tries(&self) -> u32 {
-        fs::read_to_string(self.0.join("tries")).ok().and_then(|t| t.trim().parse().ok()).unwrap_or(0)
+        let Ok(text) = fs::read_to_string(self.0.join("tries")) else { return 0 };
+        let Some((name, count)) = text.split_once('\n') else { return 0 };
+        let Some(tag) = Tag::read(name) else { return 0 };
+        if self.current() != Some(tag) { return 0; }
+        count.trim().parse().unwrap_or(0)
+    }
+
+    fn shared(&self) -> io::Result<Guard> {
+        let lock = self.lock()?;
+        lock.try_lock_shared()?;
+        Ok(Guard(lock))
     }
 
     /// The newer version to start instead of `own`, if there is one.
-    fn choose(&self, own: Tag) -> Option<PathBuf> {
+    fn choose(&self, own: Tag) -> Option<Selection> {
         let current = self.0.join("current");
-        // A running copy holds a shared lock. If we cannot acquire both
-        // locks we may start that same copy, but must leave its files alone.
-        let guards = self.advance(own).ok();
-        let tag = self.current()?;
+        // Even a read-only launch alongside another game needs a lock.
+        let (lock, update) = match self.advance(own) {
+            Ok((lock, update)) => (lock, Some(update)),
+            Err(_) => (self.shared().ok()?, None),
+        };
+        let name = fs::read_to_string(current.join(NAME)).ok()?;
+        let tag = Tag::read(&name)?;
         if tag <= own {
-            if guards.is_some() {
+            if update.is_some() {
                 let _ = fs::remove_dir_all(&current);
             }
             return None;
         }
         let tries = self.tries();
         if tries >= TRIES {
-            if guards.is_some() {
+            if update.is_some() {
                 let mut waits = if cfg!(windows) { 9 } else { 0 };
                 if move_folder(&current.join(NAME), &self.0.join("bad"), &mut waits).is_ok() {
                     let _ = discard(&current, &mut waits);
@@ -220,19 +239,29 @@ impl Place {
             return None;
         }
         let program = current.join(PROGRAM);
-        program.is_file().then(|| {
-            if guards.is_some() {
-                let _ = fs::write(self.0.join("tries"), (tries + 1).to_string());
-            }
-            program
-        })
+        if !program.is_file() { return None; }
+        if update.is_some() {
+            fs::write(self.0.join("tries"), format!("{}\n{}", name.trim(), tries + 1)).ok()?;
+        }
+        Some(Selection { program, _lock: lock })
+    }
+
+    // The launcher lock closes at exec or after spawn. Before reading any
+    // game assets, check the installed version again under the child's lock.
+    fn running(&self, own: Tag) -> Option<Guard> {
+        let lock = self.lock().ok()?;
+        lock.lock_shared().ok()?;
+        let guard = Guard(lock);
+        (self.current() == Some(own)).then_some(guard)
     }
 }
 
-/// This start was good.
+/// This start was good. A delayed notification must still belong to current.
 fn alive() {
     if let Some(place) = Place::find() {
-        let _ = fs::remove_file(place.0.join("tries"));
+        if let Some(_lock) = super::OWN.and_then(Tag::read).and_then(|own| place.running(own)) {
+            let _ = fs::remove_file(place.0.join("tries"));
+        }
     }
 }
 
@@ -240,9 +269,10 @@ fn alive() {
 pub fn hand_over(game: impl FnOnce()) {
     if std::env::var_os(FROM).is_some() {
         // Held until this game ends.
-        let _lock = Place::find().and_then(|p| p.lock().ok()).inspect(|l| {
-            let _ = l.lock_shared();
-        });
+        let Some(_lock) = super::OWN.and_then(Tag::read).and_then(|own| Place::find()?.running(own)) else {
+            forger_platform::say!("cannot lock the selected release or its version has changed");
+            return;
+        };
         let _ = std::thread::Builder::new().name("alive".into()).spawn(|| {
             std::thread::sleep(ALIVE);
             alive();
@@ -253,7 +283,7 @@ pub fn hand_over(game: impl FnOnce()) {
     if super::possible() {
         let own = super::OWN.and_then(Tag::read);
         if let Some(program) = own.and_then(|own| Place::find()?.choose(own)) {
-            if start(&program) {
+            if start(&program.program) {
                 return;
             }
         }

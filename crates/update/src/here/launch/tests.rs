@@ -21,7 +21,7 @@ fn an_open_game_retains_its_files() -> io::Result<()> {
     fs::write(current.join(NAME), "v2.0.0")?;
     let running = place.lock()?;
     running.lock_shared()?;
-    assert_eq!(place.choose(Tag::read("v3.0.0").unwrap()), None);
+    assert!(place.choose(Tag::read("v3.0.0").unwrap()).is_none());
     drop(running);
     assert!(current.join(NAME).is_file());
     fs::remove_dir_all(place.0)
@@ -39,11 +39,11 @@ fn three_starts_without_a_sign_of_life_reject_the_version() -> io::Result<()> {
     place.keep(&incoming, "v2.0.0")?;
     let expected = place.0.join("current").join(PROGRAM);
     for attempt in 1..=3 {
-        assert_eq!(place.choose(own).as_ref(), Some(&expected));
+        assert_eq!(place.choose(own).unwrap().program, expected);
         assert_eq!(place.tries(), attempt);
         assert_eq!(place.bad(), None);
     }
-    assert_eq!(place.choose(own), None);
+    assert!(place.choose(own).is_none());
     assert_eq!(place.bad(), Tag::read("v2.0.0"));
     assert_eq!(place.tries(), 0);
     assert!(!expected.try_exists()?);
@@ -51,8 +51,83 @@ fn three_starts_without_a_sign_of_life_reject_the_version() -> io::Result<()> {
     fs::create_dir_all(program.parent().unwrap())?;
     fs::write(&program, b"test")?;
     place.keep(&incoming, "v2.0.0")?;
-    assert_eq!(place.choose(own), None);
+    assert!(place.choose(own).is_none());
     assert_eq!(place.waiting(), place.bad());
+    fs::remove_dir_all(place.0)
+}
+
+fn stage(place: &Place, version: &str) -> io::Result<()> {
+    let next = place.0.join("next");
+    let program = next.join(PROGRAM);
+    fs::create_dir_all(program.parent().unwrap())?;
+    fs::write(program, version)?;
+    fs::write(next.join(NAME), version)
+}
+
+#[test]
+fn selected_program_is_protected_until_launch() -> io::Result<()> {
+    use std::sync::Barrier;
+
+    let place = Place(std::env::temp_dir().join(format!("forger-selection-{}", std::process::id())));
+    fs::create_dir(&place.0)?;
+    let own = Tag::read("v1.0.0").unwrap();
+    let newer = Tag::read("v3.0.0").unwrap();
+    stage(&place, "v2.0.0")?;
+    let selected = place.choose(own).unwrap();
+    // Simulate a completed download between selection and starting the executable.
+    stage(&place, "v3.0.0")?;
+    let gate = Barrier::new(2);
+    std::thread::scope(|scope| {
+        let other = Place(place.0.clone());
+        let peer = &gate;
+        scope.spawn(move || {
+            peer.wait();
+            drop(other.choose(own));
+            assert_eq!(other.current(), Tag::read("v2.0.0"));
+            assert_eq!(other.waiting(), Some(newer));
+            assert!(other.choose(newer).is_none());
+            assert_eq!(other.current(), Tag::read("v2.0.0"));
+        });
+        gate.wait();
+    });
+    assert_eq!(fs::read_to_string(&selected.program)?, "v2.0.0");
+    drop(selected);
+    let activated = place.choose(own).unwrap();
+    assert_eq!(fs::read_to_string(&activated.program)?, "v3.0.0");
+    drop(activated);
+    // A late child of the previous choice must never run with v3 assets.
+    assert!(place.running(Tag::read("v2.0.0").unwrap()).is_none());
+    let game = place.running(newer).unwrap();
+    assert!(place.choose(newer).is_none());
+    assert_eq!(place.current(), Some(newer));
+    drop(game);
+    assert!(place.choose(newer).is_none());
+    assert!(!place.0.join("current").try_exists()?);
+    fs::remove_dir_all(place.0)
+}
+
+#[test]
+fn interrupted_upgrade_does_not_inherit_three_failed_starts() -> io::Result<()> {
+    let place = Place(std::env::temp_dir().join(format!("forger-interrupt-{}", std::process::id())));
+    fs::create_dir(&place.0)?;
+    let own = Tag::read("v1.0.0").unwrap();
+    stage(&place, "v2.0.0")?;
+    for _ in 0..3 {
+        drop(place.choose(own).unwrap());
+    }
+    assert_eq!(place.tries(), 3);
+    let stale = fs::read(place.0.join("tries"))?;
+    stage(&place, "v3.0.0")?;
+    let current = place.0.join("current");
+    fs::rename(&current, place.0.join("old"))?;
+    fs::rename(place.0.join("next"), &current)?;
+    // Stop before removing the previous version's counter.
+    assert_eq!(fs::read(place.0.join("tries"))?, stale);
+    let selected = place.choose(own).unwrap();
+    assert_eq!(fs::read_to_string(&selected.program)?, "v3.0.0");
+    assert_eq!(place.bad(), None);
+    assert_eq!(place.tries(), 1);
+    drop(selected);
     fs::remove_dir_all(place.0)
 }
 

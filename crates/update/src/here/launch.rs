@@ -256,39 +256,50 @@ impl Place {
     }
 }
 
-/// This start was good. A delayed notification must still belong to current.
-fn alive() {
-    if let Some(place) = Place::find() {
-        if let Some(_lock) = super::OWN.and_then(Tag::read).and_then(|own| place.running(own)) {
-            let _ = fs::remove_file(place.0.join("tries"));
+// A clean short session counts as success. A caught panic before the
+// deadline must leave the counter intact, including after this call returns.
+fn updated(place: Place, own: Tag, game: impl FnOnce() -> bool) -> bool {
+    let Some(lock) = place.running(own) else {
+        forger_platform::say!("cannot lock the selected release or its version has changed");
+        return false;
+    };
+    let tries = place.0.join("tries");
+    let (done, end) = std::sync::mpsc::channel::<()>();
+    let timer = std::thread::Builder::new().name("alive".into()).spawn(move || {
+        use std::sync::mpsc::RecvTimeoutError;
+        if end.recv_timeout(ALIVE) == Err(RecvTimeoutError::Timeout) {
+            let _ = fs::remove_file(tries);
         }
+    });
+    let good = game();
+    drop(done);
+    if let Ok(timer) = timer {
+        let _ = timer.join();
     }
+    if good {
+        let _ = fs::remove_file(place.0.join("tries"));
+    }
+    drop(lock);
+    good
 }
 
 /// Runs `game`, or a newer version of it if there is one.
-pub fn hand_over(game: impl FnOnce()) {
+pub fn hand_over(game: impl FnOnce() -> bool) -> bool {
     if std::env::var_os(FROM).is_some() {
-        // Held until this game ends.
-        let Some(_lock) = super::OWN.and_then(Tag::read).and_then(|own| Place::find()?.running(own)) else {
-            forger_platform::say!("cannot lock the selected release or its version has changed");
-            return;
+        let Some((place, own)) = Place::find().zip(super::OWN.and_then(Tag::read)) else {
+            return false;
         };
-        let _ = std::thread::Builder::new().name("alive".into()).spawn(|| {
-            std::thread::sleep(ALIVE);
-            alive();
-        });
-        game();
-        return alive();
+        return updated(place, own, game);
     }
     if super::possible() {
         let own = super::OWN.and_then(Tag::read);
         if let Some(program) = own.and_then(|own| Place::find()?.choose(own)) {
             if start(&program.program) {
-                return;
+                return true;
             }
         }
     }
-    game();
+    game()
 }
 
 /// Whether the newer game runs. On Unix it takes the place of this one.

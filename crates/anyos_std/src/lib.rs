@@ -77,8 +77,7 @@ fn run(package: &str, main: fn()) -> i32 {
         }
         return 0;
     }
-    let mut good = true;
-    forger_update::hand_over(|| good = std::panic::catch_unwind(main).is_ok());
+    let good = forger_update::hand_over(|| std::panic::catch_unwind(main).is_ok());
     if good { 0 } else { 1 }
 }
 

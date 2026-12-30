@@ -218,3 +218,29 @@ fn failed_move_restores_the_previous_program() -> io::Result<()> {
     }
     fs::remove_dir_all(root)
 }
+
+#[test]
+fn caught_panics_count_but_clean_short_sessions_reset_attempts() -> io::Result<()> {
+    let place = Place(std::env::temp_dir().join(format!("forger-panic-{}", std::process::id())));
+    fs::create_dir(&place.0)?;
+    let own = Tag::read("v1.0.0").unwrap();
+    let newer = Tag::read("v2.0.0").unwrap();
+    stage(&place, "v2.0.0")?;
+    let child = || Place(place.0.clone());
+    let crash = || std::panic::catch_unwind(|| panic!("early exit")).is_ok();
+    drop(place.choose(own).unwrap());
+    assert!(!updated(child(), own, || panic!("wrong version must not run")));
+    assert!(!updated(child(), newer, crash));
+    assert_eq!(place.tries(), 1);
+    drop(place.choose(own).unwrap());
+    assert!(updated(child(), newer, || true));
+    assert_eq!(place.tries(), 0);
+    for attempt in 1..=3 {
+        drop(place.choose(own).unwrap());
+        assert!(!updated(child(), newer, crash));
+        assert_eq!(place.tries(), attempt);
+    }
+    assert!(place.choose(own).is_none());
+    assert_eq!(place.bad(), Some(newer));
+    fs::remove_dir_all(place.0)
+}

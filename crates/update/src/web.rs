@@ -1,7 +1,7 @@
 //! A page is always as new as the server, so there is nothing to do.
 
-pub fn hand_over(game: impl FnOnce()) {
-    game();
+pub fn hand_over(game: impl FnOnce() -> bool) -> bool {
+    game()
 }
 
 pub fn restart() -> bool {

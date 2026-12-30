@@ -27,7 +27,7 @@ def main():
     subprocess.run([painter, data / "textures"], check=True)
     system = ANYOS / "sysroot" / "System"
     (data / "fonts").mkdir()
-    for name in ["inter-regular.ttf", "inter-bold.ttf", "LICENSE-Inter.txt"]:
+    for name in ["inter-regular.ttf", "inter-bold.ttf", "LICENSE-Inter.txt", "eb-garamond.ttf", "LICENSE-EBGaramond.txt"]:
         shutil.copy2(system / "fonts" / name, data / "fonts")
     shutil.copytree(system / "translations", data / "translations")
     size = sum(f.stat().st_size for f in data.rglob("*") if f.is_file())

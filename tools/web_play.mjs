@@ -8,7 +8,7 @@
 // Deeds are lines with a time in seconds after the game runs, and
 //   shot NAME | key Escape | down w | up w | type TEXT | move X Y
 //   finger N X Y | lift N | tap X Y | button NAME      (with --touch)
-//   click X Y [right] | turn DX DY | js CODE | reload
+//   click X Y [right] | hold SECONDS [right] | turn DX DY | js CODE | reload
 
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -70,6 +70,12 @@ const deeds = {
     await sleep(80);
     await browser.press(...mouse, button);
     await sleep(60);
+    await browser.release(...mouse, button);
+  },
+  // The button stays down for so many seconds, where the pointer is.
+  async hold(seconds, button = "left") {
+    await browser.press(...mouse, button);
+    await sleep(seconds * 1000);
     await browser.release(...mouse, button);
   },
   finger: (n, x, y) => browser.finger(Number(n), Number(x), Number(y)),

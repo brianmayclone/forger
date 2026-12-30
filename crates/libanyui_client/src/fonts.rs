@@ -67,15 +67,20 @@ impl Face {
 }
 
 thread_local! {
-    static FACES: RefCell<Option<[Option<Face>; 2]>> = const { RefCell::new(None) };
+    static FACES: RefCell<Option<[Option<Face>; 3]>> = const { RefCell::new(None) };
 }
 
-/// 1 is bold, everything else regular.
+/// 1 is bold, 7 is for books, everything else regular.
 fn with<T>(font: u32, work: impl FnOnce(&mut Face) -> T) -> Option<T> {
     FACES.with(|f| {
         let mut faces = f.borrow_mut();
-        let faces = faces.get_or_insert_with(|| ["inter-regular.ttf", "inter-bold.ttf"].map(Face::load));
-        faces[(font == 1) as usize].as_mut().map(work)
+        let faces = faces.get_or_insert_with(|| ["inter-regular.ttf", "inter-bold.ttf", "eb-garamond.ttf"].map(Face::load));
+        let face = match font {
+            1 => 1,
+            7 if faces[2].is_some() => 2,
+            _ => 0,
+        };
+        faces[face].as_mut().map(work)
     })
 }
 

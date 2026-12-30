@@ -72,9 +72,10 @@ def store(content, out):
     kept = ROOT / "target" / "web" / name
     if not kept.exists():
         kept.parent.mkdir(parents=True, exist_ok=True)
-        new = kept.with_suffix(".new")
+        # Two equal parts may be stored at the same time.
+        new = kept.with_suffix(f".{threading.get_ident()}")
         new.write_bytes(gzip.compress(content, 9, mtime=0))
-        new.rename(kept)
+        new.replace(kept)
     shutil.copyfile(kept, out / name)
     return {"name": name, "packed": kept.stat().st_size}
 

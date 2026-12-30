@@ -115,7 +115,7 @@ async function start() {
   // with plain shaders. The next version tries the good ones again.
   const plain = localStorage.getItem(PLAIN) === about.version;
   if (plain) args.push("--software");
-  const variables = ["HOME=/home", "FORGER_DATA=/data", `FORGER_LANG=${language}`];
+  const variables = ["HOME=/home", "FORGER_DATA=/data", `FORGER_LANG=${language}`, `FORGER_CLOCK=${-new Date().getTimezoneOffset()}`];
   if (query.has("script")) {
     saved.files.push(["script", new Uint8Array(await (await fetch(query.get("script"))).arrayBuffer())]);
     variables.push("FORGER_SCRIPT=/script");

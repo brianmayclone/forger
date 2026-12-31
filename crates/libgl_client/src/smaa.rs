@@ -16,10 +16,11 @@ const R8: i32 = 0x8229;
 const RG: u32 = 0x8227;
 const RED: u32 = 0x1903;
 
-#[cfg(not(target_family = "wasm"))]
-const HEAD: &str = "#version 330 core\n";
-#[cfg(target_family = "wasm")]
-const HEAD: &str = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
+const HEAD: &str = if raw::ES {
+    "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n"
+} else {
+    "#version 330 core\n"
+};
 
 const LIBRARY: &str = include_str!("smaa/SMAA.hlsl");
 

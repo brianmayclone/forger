@@ -167,7 +167,7 @@ export function graphics(gl, memory, small) {
     glFramebufferRenderbuffer: (target, at, kind, id) => gl.framebufferRenderbuffer(target, at, kind, things[id]),
     glFramebufferTexture2D: (target, at, kind, id, level) => gl.framebufferTexture2D(target, at, kind, things[id], level),
     glCheckFramebufferStatus: (target) => gl.checkFramebufferStatus(target),
-    glDrawBuffer: (buffer) => gl.drawBuffers([buffer]),
+    glDrawBuffers: (n, buffers) => gl.drawBuffers([...numbers(buffers, n)]),
     glReadBuffer: (buffer) => gl.readBuffer(buffer),
     glBlitFramebuffer: (...all) => gl.blitFramebuffer(...all),
     glReadPixels: (x, y, w, h, format, type, at) => gl.readPixels(x, y, w, h, format, type, bytes(at, w * h * 4)),

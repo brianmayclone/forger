@@ -47,7 +47,7 @@ functions! { Gl;
     disable = "glDisable"(cap: u32);
     disable_vertex_attrib_array = "glDisableVertexAttribArray"(index: u32);
     draw_arrays = "glDrawArrays"(mode: u32, first: i32, count: i32);
-    draw_buffer = "glDrawBuffer"(buffer: u32);
+    draw_buffers = "glDrawBuffers"(n: i32, buffers: *const u32);
     draw_elements = "glDrawElements"(mode: u32, count: i32, kind: u32, offset: Pointer);
     enable = "glEnable"(cap: u32);
     enable_vertex_attrib_array = "glEnableVertexAttribArray"(index: u32);
@@ -63,7 +63,6 @@ functions! { Gl;
     gen_vertex_arrays = "glGenVertexArrays"(n: i32, ids: *mut u32);
     generate_mipmap = "glGenerateMipmap"(target: u32);
     get_attrib_location = "glGetAttribLocation"(program: u32, name: *const c_char) -> i32;
-    get_buffer_sub_data = "glGetBufferSubData"(target: u32, offset: isize, size: isize, data: *mut c_void);
     get_error = "glGetError"() -> u32;
     get_integerv = "glGetIntegerv"(key: u32, out: *mut i32);
     get_program_info_log = "glGetProgramInfoLog"(program: u32, room: i32, len: *mut i32, text: *mut c_char);
@@ -74,6 +73,7 @@ functions! { Gl;
     get_stringi = "glGetStringi"(key: u32, index: u32) -> *const c_char;
     get_uniform_location = "glGetUniformLocation"(program: u32, name: *const c_char) -> i32;
     link_program = "glLinkProgram"(program: u32);
+    map_buffer_range = "glMapBufferRange"(target: u32, offset: isize, size: isize, access: u32) -> *mut c_void;
     pixel_storei = "glPixelStorei"(key: u32, value: i32);
     read_buffer = "glReadBuffer"(buffer: u32);
     read_pixels = "glReadPixels"(x: i32, y: i32, w: i32, h: i32, format: u32, kind: u32, out: *mut c_void);
@@ -89,11 +89,17 @@ functions! { Gl;
     uniform2f = "glUniform2f"(at: i32, x: f32, y: f32);
     uniform3f = "glUniform3f"(at: i32, x: f32, y: f32, z: f32);
     uniform4f = "glUniform4f"(at: i32, x: f32, y: f32, z: f32, w: f32);
+    unmap_buffer = "glUnmapBuffer"(target: u32) -> u8;
     uniform_matrix4fv = "glUniformMatrix4fv"(at: i32, n: i32, transpose: u8, value: *const f32);
     use_program = "glUseProgram"(program: u32);
     vertex_attrib_pointer = "glVertexAttribPointer"(index: u32, size: i32, kind: u32, normalized: u8, stride: i32, offset: Pointer);
     viewport = "glViewport"(x: i32, y: i32, w: i32, h: i32);
 }
+
+/// Whether this is OpenGL ES 3.0: WebGL 2 in a browser, ANGLE on a Mac. It wants
+/// other shaders, does not turn colours around and names what it can only as
+/// extensions.
+pub const ES: bool = cfg!(any(target_family = "wasm", all(target_os = "macos", feature = "angle")));
 
 pub const BGRA: u32 = 0x80E1;
 /// ARGB in the numbers of the processor.

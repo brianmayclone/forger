@@ -95,7 +95,14 @@ pub fn rays_mesh_from_buffer(buffer: u32, id: u32, first: u32, count: u32, glass
     let mut vertices = vec![0f32; count as usize * FLOATS];
     let each = FLOATS * 4;
     crate::bind_buffer(GL_ARRAY_BUFFER, buffer);
-    gl().get_buffer_sub_data(GL_ARRAY_BUFFER, first as isize * each as isize, (vertices.len() * 4) as isize, vertices.as_mut_ptr().cast());
+    const MAP_READ: u32 = 1;
+    let from = gl().map_buffer_range(GL_ARRAY_BUFFER, first as isize * each as isize, (vertices.len() * 4) as isize, MAP_READ);
+    if from.is_null() {
+        return;
+    }
+    // SAFETY: OpenGL maps that many bytes, and they stay until the next line.
+    unsafe { std::ptr::copy_nonoverlapping(from.cast::<u8>(), vertices.as_mut_ptr().cast::<u8>(), vertices.len() * 4) };
+    gl().unmap_buffer(GL_ARRAY_BUFFER);
     rays_mesh(id, &vertices, glass);
 }
 

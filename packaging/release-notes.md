@@ -25,6 +25,8 @@ New since 0.6.25
 - **Slow computers.** Without a 3D card, trees near you have leaves, volcanoes
   are dark with soft cinders, and gravel, sand, grass and snow meet in smooth
   lines.
+- **Mac.** The finished picture now reaches the screen through Metal.
+  This was not yet tried on a Mac at home, so please tell us how it goes.
 - The middle of a sunflower stays with its petals in the wind.
 
 Coming from a version before 0.6.24, the first start of an older world changes

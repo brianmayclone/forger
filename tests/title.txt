@@ -1,2 +1,4 @@
 25000 picture title.png
-26000 quit
+25500 key ArrowDown
+27500 picture title-next.png
+29000 quit

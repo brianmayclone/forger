@@ -4,7 +4,9 @@
     tools/play_package.py PROGRAM OUTPUT-FOLDER [title] [world]
 
 Fails if the game does not start, does not end by itself or shows only one
-colour. Whether the picture is right, a person has to see.
+colour. For the title, require a second, different frame after entering the
+event loop. Both pictures come from OpenGL before the window swap.
+Whether the picture is right, a person has to see.
 """
 import os
 import pathlib
@@ -37,15 +39,32 @@ def main():
     (out / "home").mkdir(parents=True, exist_ok=True)
     good = True
     for scene in sys.argv[3:] or ["title", "world"]:
+        if scene not in ("title", "world"):
+            sys.exit(f"Unknown scene {scene}")
         args = ["--showcase"] if scene == "world" else []
+        picture = out / f"{scene}.png"
+        picture.unlink(missing_ok=True)
+        if scene == "title":
+            args.append("--fps-log")
+            second = out / "title-next.png"
+            second.unlink(missing_ok=True)
         env = dict(os.environ, FORGER_SCRIPT=str(ROOT / "tests" / f"{scene}.txt"), HOME=str(out / "home"))
         with open(out / f"{scene}.log", "wb") as log:
             try:
                 code = subprocess.run([program, *args], cwd=out, env=env, stdout=log, stderr=subprocess.STDOUT, timeout=150).returncode
             except subprocess.TimeoutExpired:
                 code = "none, it did not end"
-        print((out / f"{scene}.log").read_text("utf-8", "replace")[-6000:])
-        picture = out / f"{scene}.png"
+        log = (out / f"{scene}.log").read_text("utf-8", "replace")
+        print(log[-6000:])
+        if scene == "title":
+            # The game's PNG writer is deterministic and stores only pixels.
+            entered = log.find("forger: entering event loop")
+            first = log.find("saved title.png")
+            last = log.find("saved title-next.png")
+            changed = (0 <= entered < first < last and picture.is_file() and second.is_file()
+                       and colours(second) > 1000 and picture.read_bytes() != second.read_bytes())
+            print(f"title changed after entering the event loop: {changed}")
+            good &= changed
         count = colours(picture) if picture.exists() else 0
         print(f"{scene}: exit code {code}, {count} colours")
         good &= code == 0 and count > 1000

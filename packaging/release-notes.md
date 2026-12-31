@@ -12,16 +12,20 @@
 The files that end in `-update.tar.gz`, `update.txt` and `update.sig` are for
 the game itself.
 
-New since 0.6.24
+New since 0.6.25
 
-- **Smoother on slow graphics cards.** A picture of the lake or the castle
-  takes about a fifth less time on a weak built-in graphics card, measured on
-  Linux.
-- **Moonlight on water** is a soft path that glitters close by, not a row of
-  hard white stripes.
-- **Rock on slopes** comes through the grass with clear, uneven edges instead
-  of blurred slanted streaks.
-- With ray tracing, narrow banks and ridges no longer turn black.
+- **Hands and tools.** While you dig, you see your own hands: a pickaxe strikes
+  stone, an axe chops wood, and without a pickaxe you dig with bare hands. The
+  last blow breaks the block, and chips of it fly.
+- **Trees and snow.** Boughs and leaves give way to the wind, and a storm tears
+  at them. With a 3D card, snow melts first where the sun shines and stays
+  longer in the shade.
+- **Shores.** Shallow water ends softly and in curves instead of along a hard,
+  angular line.
+- **Slow computers.** Without a 3D card, trees near you have leaves, volcanoes
+  are dark with soft cinders, and gravel, sand, grass and snow meet in smooth
+  lines.
+- The middle of a sunflower stays with its petals in the wind.
 
 Coming from a version before 0.6.24, the first start of an older world changes
 its file. The game keeps a copy from before, because those versions cannot

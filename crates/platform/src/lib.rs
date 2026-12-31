@@ -6,6 +6,8 @@
 pub mod audio;
 #[cfg(all(feature = "screen", not(target_family = "wasm")))]
 pub mod context;
+#[cfg(all(feature = "screen", target_os = "macos"))]
+mod presentation;
 pub mod clipboard;
 pub mod clock;
 pub mod gl;

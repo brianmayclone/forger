@@ -34,7 +34,7 @@ does that at the start.
 | Module | Area |
 |---|---|
 | `window` | window, keyboard, mouse, whole screen (winit) |
-| `context` | OpenGL for that window (glutin), brings the picture there |
+| `context` | OpenGL context (glutin) and choice of window output |
 | `gl` | functions of OpenGL, loaded at run time |
 | `audio` | 48 kHz stereo to the sound device (cpal) |
 | `net` | TCP and UDP |
@@ -60,8 +60,15 @@ over, and front faces change their direction. What the game takes for the
 window is a texture.
 
 The game reads the finished 3D picture back and draws menus and displays over
-it with the processor. The result goes to the window. That costs time per
-picture; it will be measured before anything changes.
+it with the processor. On macOS, CGL stays offscreen. A Metal pass samples the finished BGRA
+canvas and draws it to a CAMetalLayer at the physical window size. Three
+textures allow uploads to overlap drawing. Screenshots copy the drawable
+into a shared buffer before presentation. The scene itself still uses OpenGL.
+If Metal initialization fails, the log explains why OpenGL presents instead.
+
+On a Mac with a GPU, run `FORGER_REQUIRE_METAL=1 python3 tools/play_package.py
+PROGRAM OUTPUT-FOLDER title world` to check the Metal path, including two
+different menu pictures after the event loop starts.
 
 Materials are compressed as BC7 and BC5. BC7 is unpacked while loading if the
 driver cannot read it, as on macOS. `FORGER_NO_BC7=1` tries that elsewhere.

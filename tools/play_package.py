@@ -5,7 +5,8 @@
 
 Fails if the game does not start, does not end by itself or shows only one
 colour. For the title, require a second, different frame after entering the
-event loop. Both pictures come from OpenGL before the window swap.
+event loop. Read the final Metal drawable on macOS, or OpenGL before swap.
+Set FORGER_REQUIRE_METAL=1 to reject fallback rendering on a Mac with a GPU.
 Whether the picture is right, a person has to see.
 """
 import os
@@ -56,6 +57,10 @@ def main():
                 code = "none, it did not end"
         log = (out / f"{scene}.log").read_text("utf-8", "replace")
         print(log[-6000:])
+        if env.get("FORGER_REQUIRE_METAL") == "1":
+            metal = "Metal presentation: " in log and "Metal could not present" not in log
+            print(f"{scene}: Metal presentation active without errors: {metal}")
+            good &= metal
         if scene == "title":
             # The game's PNG writer is deterministic and stores only pixels.
             entered = log.find("forger: entering event loop")

@@ -346,6 +346,8 @@ pub fn show(pixels: &[u32], size: (u32, u32)) {
         let mut shot = p.app.shot.is_some().then(Vec::new);
         open.window.pre_present_notify();
         open.context.show(pixels, size, (real.width, real.height), shot.as_mut());
+        // A minimized or resizing window can temporarily have no drawable.
+        if shot.as_ref().is_some_and(Vec::is_empty) { return; }
         if let (Some(path), Some(shot)) = (p.app.shot.take(), shot) {
             match crate::picture::save(&path, real.width, &shot) {
                 Ok(()) => crate::say!("saved {}", path.display()),

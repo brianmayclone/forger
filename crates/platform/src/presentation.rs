@@ -3,12 +3,21 @@ use objc2::{
     rc::{autoreleasepool, Retained},
     runtime::ProtocolObject,
 };
-use objc2_app_kit::NSView;
+use objc2_app_kit::{NSColorSpace, NSView};
 use objc2_foundation::{NSSize, NSString};
 use objc2_metal::*;
 use objc2_quartz_core::{CAMetalDrawable, CAMetalLayer};
 use raw_window_handle::RawWindowHandle;
 use std::ptr::NonNull;
+
+// The bindings omit the two selectors that take a CGColorSpaceRef.
+// Only pass this opaque pointer from NSColorSpace to CAMetalLayer.
+#[repr(C)]
+struct ColorSpace([u8; 0]);
+unsafe impl objc2::encode::RefEncode for ColorSpace {
+    const ENCODING_REF: objc2::encode::Encoding =
+        objc2::encode::Encoding::Pointer(&objc2::encode::Encoding::Struct("CGColorSpace", &[]));
+}
 
 type Owned<T> = Retained<ProtocolObject<T>>;
 const FORMAT: MTLPixelFormat = MTLPixelFormat::BGRA8Unorm;
@@ -61,6 +70,13 @@ impl Screen {
         let layer = CAMetalLayer::new();
         layer.setDevice(Some(&device));
         layer.setPixelFormat(FORMAT);
+        // The canvas already contains encoded sRGB bytes. Tell the compositor
+        // their colour space without adding a transfer function in the shader.
+        let srgb = NSColorSpace::sRGBColorSpace();
+        let space: *const ColorSpace = objc2::msg_send![&*srgb, CGColorSpace];
+        if !space.is_null() {
+            let _: () = objc2::msg_send![&*layer, setColorspace: space];
+        }
         // Package tests read back the actual drawable, including Retina scaling.
         layer.setFramebufferOnly(false);
         view.setLayer(Some(&layer));

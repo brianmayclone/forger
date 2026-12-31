@@ -44,6 +44,8 @@ struct App {
     mouse: (i32, i32),
     held: u32,
     focused: bool,
+    #[cfg(target_os = "macos")]
+    occluded: bool,
     captured: bool,
     /// Parts of points the mouse has moved.
     rest: (f64, f64),
@@ -134,6 +136,8 @@ impl ApplicationHandler for App {
                     open.context.resize(size.width, size.height);
                 }
             }
+            #[cfg(target_os = "macos")]
+            WindowEvent::Occluded(hidden) => self.occluded = hidden,
             WindowEvent::Focused(focused) => {
                 self.focused = focused;
                 if !focused {
@@ -244,6 +248,8 @@ pub fn open(title: &str, width: u32, height: u32) -> Result<(), String> {
         mouse: (0, 0),
         held: 0,
         focused: true,
+        #[cfg(target_os = "macos")]
+        occluded: false,
         captured: false,
         rest: (0.0, 0.0),
         wheel: 0.0,
@@ -342,6 +348,14 @@ pub fn capture(on: bool) {
 pub fn show(pixels: &[u32], size: (u32, u32)) {
     with(|p| {
         let Some(open) = &mut p.app.open else { return };
+        // Waiting for a Metal drawable while hidden can hold up the game
+        // clock and networking. Leave queued captures for the next visible
+        // frame and keep pumping events without spinning at full speed.
+        #[cfg(target_os = "macos")]
+        if p.app.occluded || open.window.is_minimized() == Some(true) {
+            std::thread::sleep(Duration::from_millis(8));
+            return;
+        }
         let real = open.window.inner_size();
         let mut shot = p.app.shot.is_some().then(Vec::new);
         open.window.pre_present_notify();

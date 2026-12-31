@@ -100,11 +100,19 @@ pub fn swap_buffers() -> *const u32 {
         let gl = gl();
         s.pixels.resize((s.width * s.height) as usize, 0);
         gl.bind_framebuffer(raw::READ_FRAMEBUFFER, s.framebuffer);
-        gl.read_pixels(0, 0, s.width as i32, s.height as i32, raw::BGRA, raw::PACKED, s.pixels.as_mut_ptr().cast());
-        s.pixels.iter_mut().for_each(|p| *p |= 0xFF00_0000);
+        // OpenGL ES gives only bytes in the order R, G, B, A.
+        let (format, kind) = if raw::ES { (GL_RGBA, GL_UNSIGNED_BYTE) } else { (raw::BGRA, raw::PACKED) };
+        gl.read_pixels(0, 0, s.width as i32, s.height as i32, format, kind, s.pixels.as_mut_ptr().cast());
+        s.pixels.iter_mut().for_each(|p| *p = if raw::ES { argb(*p) } else { *p } | 0xFF00_0000);
         gl.bind_framebuffer(raw::READ_FRAMEBUFFER, real(BOUND.get(), s.framebuffer));
         s.pixels.as_ptr()
     })
+}
+
+/// Four bytes R, G, B, A in memory as one number.
+#[cfg(not(target_family = "wasm"))]
+fn argb(bytes: u32) -> u32 {
+    u32::from_be(bytes).rotate_right(8)
 }
 
 fn real(id: u32, screen: u32) -> u32 {
@@ -126,4 +134,12 @@ pub fn framebuffer_texture_2d(target: GLenum, place: GLenum, kind: GLenum, textu
 }
 pub fn check_framebuffer_status(target: GLenum) -> GLenum {
     gl().check_framebuffer_status(target)
+}
+
+#[cfg(all(test, not(target_family = "wasm")))]
+mod tests {
+    #[test]
+    fn bytes_become_argb() {
+        assert_eq!(super::argb(u32::from_ne_bytes([0x11, 0x22, 0x33, 0x44])), 0x4411_2233);
+    }
 }

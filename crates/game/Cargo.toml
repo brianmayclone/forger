@@ -11,6 +11,7 @@ path = "../../anyos/apps/forger/src/main.rs"
 test = false
 
 [features]
+angle = ["forger_platform/angle", "libgl_client/angle"]
 default = ["native", "clipboard"]
 native = []
 clipboard = []

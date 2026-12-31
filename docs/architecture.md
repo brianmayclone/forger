@@ -34,7 +34,7 @@ does that at the start.
 | Module | Area |
 |---|---|
 | `window` | window, keyboard, mouse, whole screen (winit) |
-| `context` | OpenGL for that window (glutin), brings the picture there |
+| `context` | OpenGL context (glutin) and choice of window output |
 | `gl` | functions of OpenGL, loaded at run time |
 | `audio` | 48 kHz stereo to the sound device (cpal) |
 | `net` | TCP and UDP |
@@ -52,7 +52,7 @@ and handed out afterwards, so the game is never called while it still runs.
 ## Graphics
 
 The game draws on the graphics card. `libgl_client` changes its shaders from
-GLSL ES 1.00 to GLSL 3.30 word by word.
+GLSL ES 1.00 to GLSL 3.30 for desktop OpenGL or GLSL ES 3.00 for ANGLE and WebGL 2.
 
 Pictures of anyOS begin with their top row, those of OpenGL with the bottom
 one. Every vertex shader therefore gets a last line that turns the picture
@@ -60,8 +60,16 @@ over, and front faces change their direction. What the game takes for the
 window is a texture.
 
 The game reads the finished 3D picture back and draws menus and displays over
-it with the processor. The result goes to the window. That costs time per
-picture; it will be measured before anything changes.
+it with the processor. On macOS, the scene stays offscreen. A Metal pass samples the finished BGRA
+canvas and draws it to a CAMetalLayer at the physical window size. Three
+textures allow uploads to overlap drawing. Screenshots copy the drawable
+into a shared buffer before presentation. By default CGL renders the scene and can present
+it if Metal initialization fails. The ANGLE build uses Metal for both stages
+and reports an initialization error if that backend is unavailable.
+
+On a Mac with a GPU, run `FORGER_REQUIRE_METAL=1 python3 tools/play_package.py
+PROGRAM OUTPUT-FOLDER title world` to check the Metal path, including two
+different menu pictures after the event loop starts.
 
 Materials are compressed as BC7 and BC5. BC7 is unpacked while loading if the
 driver cannot read it, as on macOS. `FORGER_NO_BC7=1` tries that elsewhere.
@@ -136,3 +144,19 @@ a Mac, which gets the finished textures and just compiles and packs.
 
 - DLSS, where the card and the system have it.
 - Traced light stays on the card instead of a way through main memory.
+
+### Metal scene build on macOS
+
+Set `FORGER_ANGLE` for both `tools/build.py` and `tools/package.py` to a
+directory containing an ANGLE build for the target Mac with the Metal
+backend, EGL 1.5 and GLES 3. Include `libEGL.dylib`, `libGLESv2.dylib`,
+`LICENSE` and the complete `THIRD_PARTY_NOTICES` of that build. The libraries
+must be self-contained apart from system libraries and each other.
+Packaging checks the architecture, rewrites sibling references and signs
+both libraries before signing the app. No third-party binaries are in Git.
+
+The angle feature selects a Metal EGL display with a one-pixel pbuffer.
+The scene has its own full-size framebuffer. Menus are composited on the
+CPU and presented by the same Metal layer as above. Run
+`FORGER_REQUIRE_METAL=scene python3 tools/play_package.py Forger.app/Contents/MacOS/forger output title world`
+on a Mac to require both rendering stages in the log and test the pictures.

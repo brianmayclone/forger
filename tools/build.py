@@ -10,6 +10,7 @@ with a name look for newer ones.
 import os
 import pathlib
 import subprocess
+import mac_angle
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -25,7 +26,10 @@ def main():
         env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS="\x1f".join(flags))
         # One after the other: together the server would get the window, too.
         for package in ["forger", "forger_server"]:
-            subprocess.run(["cargo", "build", "--release", "--locked", "--target", target, "-p", package], cwd=ROOT, env=env, check=True)
+            args = ["cargo", "build", "--release", "--locked", "--target", target, "-p", package]
+            if target.endswith("-apple-darwin") and package == "forger" and mac_angle.source():
+                args.extend(["--features", "angle"])
+            subprocess.run(args, cwd=ROOT, env=env, check=True)
 
 
 if __name__ == "__main__":

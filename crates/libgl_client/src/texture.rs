@@ -2,8 +2,10 @@ use std::cell::Cell;
 use std::ptr::null;
 
 use crate::{blocks, constants::*, gl};
+use forger_platform::gl::ES;
 
 const DEPTH_COMPONENT24: i32 = 0x81A6;
+const HALF_FLOAT: u32 = 0x140B;
 
 pub fn gen_textures(n: i32, ids: &mut [u32]) {
     gl().gen_textures(n.min(ids.len() as i32), ids.as_mut_ptr());
@@ -35,7 +37,12 @@ pub fn tex_sub_image_2d(target: GLenum, level: i32, [x, y]: [i32; 2], [w, h]: [i
 
 /// A texture without content, to draw into.
 pub fn tex_storage_2d(internal: GLenum, format: GLenum, w: i32, h: i32) {
-    let (internal, kind) = if format == GL_DEPTH_COMPONENT { (DEPTH_COMPONENT24, GL_UNSIGNED_INT) } else { (internal as i32, GL_UNSIGNED_BYTE) };
+    let (internal, kind) = match format {
+        GL_DEPTH_COMPONENT => (DEPTH_COMPONENT24, GL_UNSIGNED_INT),
+        // OpenGL ES wants the kind that belongs to the texture even without content.
+        _ if ES && internal == GL_RGBA16F => (internal as i32, HALF_FLOAT),
+        _ => (internal as i32, GL_UNSIGNED_BYTE),
+    };
     gl().tex_image_2d(GL_TEXTURE_2D, 0, internal, w, h, 0, format, kind, null());
 }
 
@@ -46,8 +53,8 @@ fn reads_bc7() -> bool {
     }
     KNOWN.get().unwrap_or_else(|| {
         let gl = gl();
-        // WebGL has no such number, only the extension counts there.
-        let version = if cfg!(target_family = "wasm") { 0 } else { gl.number(0x821B) * 10 + gl.number(0x821C) };
+        // In OpenGL ES only the extension counts.
+        let version = if ES { 0 } else { gl.number(0x821B) * 10 + gl.number(0x821C) };
         let reads = std::env::var_os("FORGER_NO_BC7").is_none()
             && (version >= 42 || gl.has_extension("GL_ARB_texture_compression_bptc") || gl.has_extension("GL_EXT_texture_compression_bptc"));
         if !reads {
@@ -58,9 +65,9 @@ fn reads_bc7() -> bool {
     })
 }
 
-/// Every OpenGL reads BC5, some browsers do not.
+/// Every OpenGL reads BC5, OpenGL ES says whether it does.
 fn reads_bc5() -> bool {
-    !cfg!(target_family = "wasm") || gl().has_extension("GL_EXT_texture_compression_rgtc")
+    !ES || gl().has_extension("GL_EXT_texture_compression_rgtc")
 }
 
 /// BC7 is always there, if need be this crate unpacks it. The rest belongs

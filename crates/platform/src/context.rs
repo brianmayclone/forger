@@ -21,6 +21,8 @@ pub struct Context {
     pub gl: &'static Gl,
     pub sharing: Option<&'static Sharing>,
     canvas: Canvas,
+    #[cfg(target_os = "macos")]
+    metal: Option<crate::presentation::Screen>,
 }
 
 /// The texture that carries the picture to the window.
@@ -54,6 +56,25 @@ impl Context {
         let attributes = window.build_surface_attributes(Default::default()).map_err(|e| text(&e))?;
         // SAFETY: as above.
         let surface = unsafe { display.create_window_surface(&config, &attributes) }.map_err(|e| text(&e))?;
+        // AppKit must have only one presenter. Keep the scene's offscreen
+        // framebuffers current without ever binding CGL to the Metal view.
+        #[cfg(target_os = "macos")]
+        let (context, metal) = match context {
+            glutin::context::NotCurrentContext::Cgl(cgl) => {
+                let current = cgl.make_current_surfaceless().map_err(|e| text(&e))?;
+                let context = PossiblyCurrentContext::Cgl(current);
+                // SAFETY: winit calls us on the main thread with a live NSView.
+                match unsafe { crate::presentation::Screen::open(handle) } {
+                    Ok(screen) => (context, Some(screen)),
+                    Err(e) => {
+                        crate::say!("Metal unavailable, using OpenGL presentation: {e}");
+                        context.make_current(&surface).map_err(|e| text(&e))?;
+                        (context, None)
+                    }
+                }
+            }
+        };
+        #[cfg(not(target_os = "macos"))]
         let context = context.make_current(&surface).map_err(|e| text(&e))?;
         if let Err(e) = surface.set_swap_interval(&context, SwapInterval::Wait(NonZeroU32::MIN)) {
             crate::say!("pictures do not wait for the screen: {e}");
@@ -63,7 +84,10 @@ impl Context {
         // SAFETY: as above.
         let sharing = unsafe { Sharing::find(gl, |name: &CStr| display.get_proc_address(name)) }.map(|s| &*Box::leak(Box::new(s)));
         crate::say!("graphics: {} | {} | {}", gl.text(gl::VENDOR), gl.text(gl::RENDERER), gl.text(gl::VERSION));
-        Ok((window, Self { surface, context, gl, sharing, canvas: Canvas::default() }))
+        Ok((window, Self { surface, context, gl, sharing, canvas: Canvas::default(),
+            #[cfg(target_os = "macos")]
+            metal,
+        }))
     }
 
     /// The window has to live until this is done.
@@ -81,6 +105,8 @@ impl Context {
     }
 
     pub fn resize(&self, width: u32, height: u32) {
+        #[cfg(target_os = "macos")]
+        if self.metal.is_some() { return; }
         if let (Some(w), Some(h)) = (NonZeroU32::new(width), NonZeroU32::new(height)) {
             self.surface.resize(&self.context, w, h);
         }
@@ -93,6 +119,13 @@ impl Context {
         let (w, h) = (size.0 as i32, size.1 as i32);
         let (ww, wh) = (window.0 as i32, window.1 as i32);
         if pixels.is_empty() || pixels.len() != (size.0 * size.1) as usize || ww == 0 || wh == 0 {
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if let Some(metal) = &mut self.metal {
+            if let Err(e) = metal.show(pixels, size, window, shot) {
+                crate::say!("Metal could not present the picture: {e}");
+            }
             return;
         }
         let old = [gl::TEXTURE_BINDING_2D, gl::READ_FRAMEBUFFER_BINDING, gl::DRAW_FRAMEBUFFER_BINDING].map(|k| gl.number(k) as u32);

@@ -11,9 +11,13 @@ pub mod catalog;
 pub mod collections;
 #[path = "../../../anyos/libs/stdlib/src/hashmap.rs"]
 pub mod hashmap;
-#[path = "../../../anyos/libs/stdlib/src/i18n.rs"]
-#[allow(clippy::all, static_mut_refs)]
-pub mod i18n;
+// Let Rust resolve i18n's children relative to its own module directory.
+#[path = "../../../anyos/libs/stdlib/src"]
+mod shared {
+    #[allow(clippy::all, static_mut_refs)]
+    pub mod i18n;
+}
+pub use shared::i18n;
 #[path = "../../../anyos/libs/stdlib/src/json.rs"]
 #[allow(clippy::all)]
 pub mod json;

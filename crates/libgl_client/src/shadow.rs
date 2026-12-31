@@ -193,7 +193,7 @@ fn map(size: u32) -> (u32, u32) {
     gl.bind_framebuffer(GL_FRAMEBUFFER, framebuffer);
     gl.framebuffer_texture_2d(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, texture, 0);
     // Only depth, no colours.
-    gl.draw_buffer(0);
+    gl.draw_buffers(1, &0);
     gl.read_buffer(0);
     (framebuffer, texture)
 }

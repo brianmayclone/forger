@@ -136,7 +136,7 @@ pub fn check_framebuffer_status(target: GLenum) -> GLenum {
     gl().check_framebuffer_status(target)
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(target_family = "wasm")))]
 mod tests {
     #[test]
     fn bytes_become_argb() {

@@ -52,7 +52,7 @@ and handed out afterwards, so the game is never called while it still runs.
 ## Graphics
 
 The game draws on the graphics card. `libgl_client` changes its shaders from
-GLSL ES 1.00 to GLSL 3.30 word by word.
+GLSL ES 1.00 to GLSL 3.30 for desktop OpenGL or GLSL ES 3.00 for ANGLE and WebGL 2.
 
 Pictures of anyOS begin with their top row, those of OpenGL with the bottom
 one. Every vertex shader therefore gets a last line that turns the picture
@@ -60,11 +60,12 @@ over, and front faces change their direction. What the game takes for the
 window is a texture.
 
 The game reads the finished 3D picture back and draws menus and displays over
-it with the processor. On macOS, CGL stays offscreen. A Metal pass samples the finished BGRA
+it with the processor. On macOS, the scene stays offscreen. A Metal pass samples the finished BGRA
 canvas and draws it to a CAMetalLayer at the physical window size. Three
 textures allow uploads to overlap drawing. Screenshots copy the drawable
-into a shared buffer before presentation. The scene itself still uses OpenGL.
-If Metal initialization fails, the log explains why OpenGL presents instead.
+into a shared buffer before presentation. By default CGL renders the scene and can present
+it if Metal initialization fails. The ANGLE build uses Metal for both stages
+and reports an initialization error if that backend is unavailable.
 
 On a Mac with a GPU, run `FORGER_REQUIRE_METAL=1 python3 tools/play_package.py
 PROGRAM OUTPUT-FOLDER title world` to check the Metal path, including two

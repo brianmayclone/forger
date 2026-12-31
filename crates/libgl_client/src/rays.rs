@@ -102,7 +102,10 @@ pub fn rays_mesh_from_buffer(buffer: u32, id: u32, first: u32, count: u32, glass
     }
     // SAFETY: OpenGL maps that many bytes, and they stay until the next line.
     unsafe { std::ptr::copy_nonoverlapping(from.cast::<u8>(), vertices.as_mut_ptr().cast::<u8>(), vertices.len() * 4) };
-    gl().unmap_buffer(GL_ARRAY_BUFFER);
+    // A failed unmap invalidates the bytes we just copied.
+    if gl().unmap_buffer(GL_ARRAY_BUFFER) == 0 {
+        return;
+    }
     rays_mesh(id, &vertices, glass);
 }
 

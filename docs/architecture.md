@@ -143,3 +143,19 @@ a Mac, which gets the finished textures and just compiles and packs.
 
 - DLSS, where the card and the system have it.
 - Traced light stays on the card instead of a way through main memory.
+
+### Metal scene build on macOS
+
+Set `FORGER_ANGLE` for both `tools/build.py` and `tools/package.py` to a
+directory containing an ANGLE build for the target Mac with the Metal
+backend, EGL 1.5 and GLES 3. Include `libEGL.dylib`, `libGLESv2.dylib`,
+`LICENSE` and the complete `THIRD_PARTY_NOTICES` of that build. The libraries
+must be self-contained apart from system libraries and each other.
+Packaging checks the architecture, rewrites sibling references and signs
+both libraries before signing the app. No third-party binaries are in Git.
+
+The angle feature selects a Metal EGL display with a one-pixel pbuffer.
+The scene has its own full-size framebuffer. Menus are composited on the
+CPU and presented by the same Metal layer as above. Run
+`FORGER_REQUIRE_METAL=scene python3 tools/play_package.py Forger.app/Contents/MacOS/forger output title world`
+on a Mac to require both rendering stages in the log and test the pictures.

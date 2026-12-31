@@ -6,6 +6,7 @@ edition.workspace = true
 license.workspace = true
 
 [features]
+angle = ["dep:khronos-egl", "dep:libloading"]
 # A window, OpenGL in it and sound. Servers have none of them, and then the
 # program needs no libraries for it either.
 screen = ["dep:winit", "dep:glutin", "dep:glutin-winit", "dep:raw-window-handle", "dep:cpal", "dep:arboard", "dep:objc2", "dep:objc2-foundation", "dep:objc2-app-kit", "dep:objc2-metal", "dep:objc2-quartz-core"]
@@ -38,3 +39,8 @@ objc2-metal = { version = "0.2", optional = true, features = [
     "MTLLibrary", "MTLRenderPipeline", "MTLRenderPass", "MTLRenderCommandEncoder",
     "MTLTexture", "MTLDrawable", "MTLResource", "MTLTypes", "MTLBuffer", "MTLBlitCommandEncoder",
 ] }
+khronos-egl = { version = "6", optional = true, features = ["dynamic"] }
+libloading = { version = "0.8", optional = true }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+khronos-egl = { version = "6", features = ["dynamic"] }

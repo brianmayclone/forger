@@ -9,6 +9,7 @@ Ubuntu and an archive for all others, macOS a disk image.
 import os
 import pathlib
 import plistlib
+import mac_angle
 import shutil
 import subprocess
 import sys
@@ -200,6 +201,7 @@ def mac(target, name):
     (inside / "MacOS").mkdir(parents=True)
     (inside / "Resources").mkdir()
     shutil.copy2(program(target, "forger"), inside / "MacOS" / "forger")
+    mac_angle.install(target, inside)
     icns(inside / "Resources" / "forger.icns")
     shutil.copytree(ROOT / "data", inside / "Resources" / "data")
     papers(folder)

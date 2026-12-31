@@ -10,3 +10,6 @@ forger_platform = { path = "../platform" }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 forger_trace = { path = "../trace" }
+
+[features]
+angle = ["forger_platform/angle"]

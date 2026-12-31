@@ -57,8 +57,10 @@ def main():
                 code = "none, it did not end"
         log = (out / f"{scene}.log").read_text("utf-8", "replace")
         print(log[-6000:])
-        if env.get("FORGER_REQUIRE_METAL") == "1":
+        if env.get("FORGER_REQUIRE_METAL") in ("1", "scene"):
             metal = "Metal presentation: " in log and "Metal could not present" not in log
+            if env.get("FORGER_REQUIRE_METAL") == "scene":
+                metal &= "Metal scene: " in log
             print(f"{scene}: Metal presentation active without errors: {metal}")
             good &= metal
         if scene == "title":

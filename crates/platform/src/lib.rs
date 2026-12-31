@@ -5,7 +5,10 @@
 #[cfg(all(feature = "screen", not(target_family = "wasm")))]
 pub mod audio;
 #[cfg(all(feature = "screen", not(target_family = "wasm")))]
+#[cfg_attr(all(target_os = "macos", feature = "angle"), path = "angle.rs")]
 pub mod context;
+#[cfg(any(all(feature = "screen", target_os = "macos", feature = "angle"), all(test, target_os = "linux")))]
+mod egl;
 #[cfg(all(feature = "screen", target_os = "macos"))]
 mod presentation;
 pub mod clipboard;

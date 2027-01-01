@@ -12,22 +12,23 @@
 The files that end in `-update.tar.gz`, `update.txt` and `update.sig` are for
 the game itself.
 
-New since 0.6.25
+New since 0.6.26
 
-- **Hands and tools.** While you dig, you see your own hands: a pickaxe strikes
-  stone, an axe chops wood, and without a pickaxe you dig with bare hands. The
-  last blow breaks the block, and chips of it fly.
-- **Trees and snow.** Boughs and leaves give way to the wind, and a storm tears
-  at them. With a 3D card, snow melts first where the sun shines and stays
-  longer in the shade.
-- **Shores.** Shallow water ends softly and in curves instead of along a hard,
-  angular line.
-- **Slow computers.** Without a 3D card, trees near you have leaves, volcanoes
-  are dark with soft cinders, and gravel, sand, grass and snow meet in smooth
-  lines.
-- **Mac.** The finished picture now reaches the screen through Metal.
-  This was not yet tried on a Mac at home, so please tell us how it goes.
-- The middle of a sunflower stays with its petals in the wind.
+- **Rain and snow.** Wet grass, earth, sand, wood and brick turn darker, not
+  paler. Snow ends in round edges. With a 3D card, drops stand on window panes.
+  With a strong one, puddles fill the real hollows of the ground and mirror the
+  slopes around them.
+- **Materials.** With a strong 3D card, joints and stones have real depth,
+  throw small shadows, and each material shines in its own way.
+- **Breaking.** Stone, ore, metal, wood and glass crack where the tool meets
+  them and fall into pieces of their own kind, with dust in their colour.
+- **Water.** Whoever wades pushes a wave ahead, animals leave a wake, and what
+  falls in makes rings that come back from walls.
+- **Caves and light.** Caves have rounded walls of rock and lakes with curved
+  shores. Without a 3D card, torches, lamps and lava now light up what is
+  around them.
+- Heads, wings and tails of animals no longer stick in walls.
+- With a 3D card, grass bends where somebody walks and stands up again.
 
 Coming from a version before 0.6.24, the first start of an older world changes
 its file. The game keeps a copy from before, because those versions cannot

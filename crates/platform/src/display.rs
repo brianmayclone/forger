@@ -23,6 +23,8 @@ pub struct Screen {
 }
 
 #[cfg(all(feature = "screen", not(target_family = "wasm")))]
+pub use crate::window::magnify as set_magnify;
+#[cfg(all(feature = "screen", not(target_family = "wasm")))]
 pub use crate::window::display::{changes_modes, points, refresh_millihertz, screens, shape, wear};
 
 #[cfg(any(not(feature = "screen"), target_family = "wasm"))]
@@ -49,6 +51,8 @@ mod simple {
     pub fn refresh_millihertz() -> u32 {
         0
     }
+    /// The page decides how large menus are.
+    pub fn set_magnify(_: u32) {}
     pub fn changes_modes() -> bool {
         false
     }

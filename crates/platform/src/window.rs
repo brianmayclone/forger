@@ -57,11 +57,25 @@ struct App {
     shot: Option<std::path::PathBuf>,
 }
 
+/// What the player chose for `factor`, 0 for what suits the screen.
+static MAGNIFY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+pub fn magnify(points: u32) {
+    MAGNIFY.store(points, std::sync::atomic::Ordering::Relaxed);
+}
+
 /// Points of the screen for one of the picture. Whole numbers stay sharp.
 fn factor(window: &Window) -> f64 {
     // Letters would be tiny on a very fine screen that nobody has set up.
-    let fine = (window.inner_size().height / 1440) as f64;
-    window.scale_factor().round().max(fine).max(1.0)
+    let size = window.inner_size();
+    let fine = (size.height as f64 / 1080.0).round();
+    let wish = match MAGNIFY.load(std::sync::atomic::Ordering::Relaxed) {
+        0 => window.scale_factor().round().max(fine),
+        n => n as f64,
+    };
+    // Every page needs some room.
+    let most = (size.width as f64 / 800.0).min(size.height as f64 / 450.0).floor();
+    wish.min(most).max(1.0)
 }
 
 impl App {

@@ -72,7 +72,7 @@ pub fn gl_resize(width: u32, height: u32) {
 /// Ask for every picture: later this may depend on the graphics card.
 #[inline]
 pub fn picture_stays() -> bool {
-    forger_platform::window::STAYS
+    forger_platform::window::stays()
 }
 
 /// Whether the picture is drawn in main memory, where the game may write to it.
@@ -83,8 +83,7 @@ pub fn draws_in_memory() -> bool {
 
 /// The picture is finished. It stays where it is, the window shows it below
 /// the canvas. What comes back is only good to be not null.
-#[cfg(not(target_os = "macos"))]
-pub fn swap_buffers() -> *const u32 {
+fn leave() -> *const u32 {
     SCREEN.with(|s| {
         let s = s.borrow();
         forger_platform::window::scene(s.color, s.width, s.height);
@@ -93,8 +92,10 @@ pub fn swap_buffers() -> *const u32 {
 }
 
 /// The finished picture as ARGB, valid until the next call.
-#[cfg(target_os = "macos")]
 pub fn swap_buffers() -> *const u32 {
+    if picture_stays() {
+        return leave();
+    }
     SCREEN.with(|s| {
         let s = &mut *s.borrow_mut();
         let gl = gl();
@@ -110,7 +111,6 @@ pub fn swap_buffers() -> *const u32 {
 }
 
 /// Four bytes R, G, B, A in memory as one number.
-#[cfg(any(target_os = "macos", test))]
 fn argb(bytes: u32) -> u32 {
     u32::from_be(bytes).rotate_right(8)
 }

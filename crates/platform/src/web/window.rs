@@ -181,7 +181,9 @@ pub fn capture(on: bool) {
 }
 
 /// A finished picture stays on the graphics card.
-pub const STAYS: bool = true;
+pub fn stays() -> bool {
+    true
+}
 
 /// Only the page can change this. Wait for Event::Fullscreen, including
 /// when the browser has refused the request or the player pressed Escape.

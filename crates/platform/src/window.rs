@@ -59,7 +59,9 @@ struct App {
 
 /// Points of the screen for one of the picture. Whole numbers stay sharp.
 fn factor(window: &Window) -> f64 {
-    window.scale_factor().round().max(1.0)
+    // Letters would be tiny on a very fine screen that nobody has set up.
+    let fine = (window.inner_size().height / 1440) as f64;
+    window.scale_factor().round().max(fine).max(1.0)
 }
 
 impl App {
@@ -360,7 +362,23 @@ thread_local! {
 
 /// Whether a finished picture stays on the graphics card. Metal still takes it
 /// from main memory.
-pub const STAYS: bool = cfg!(not(target_os = "macos"));
+///
+/// A processor that draws has everything in main memory anyway. FORGER_STAYS
+/// decides for tests.
+pub fn stays() -> bool {
+    static STAYS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if cfg!(target_os = "macos") {
+        return false;
+    }
+    let Some(gl) = gl() else { return false };
+    *STAYS.get_or_init(|| match std::env::var("FORGER_STAYS").as_deref() {
+        Ok(wish) => wish == "on",
+        _ => {
+            let card = gl.text(crate::gl::RENDERER).to_lowercase();
+            !["llvmpipe", "softpipe", "swiftshader", "software", "gdi generic", "basic render"].iter().any(|n| card.contains(n))
+        }
+    })
+}
 
 /// The texture with the finished picture. From now on `show` gets what lies
 /// over it.

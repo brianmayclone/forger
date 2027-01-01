@@ -14,15 +14,15 @@ void main() {
   at = vec2(p.x, 1.0 - p.y);
   gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
 }";
-// What lies above is weakened by its alpha already. The picture has its first
-// row at the bottom, the canvas at the top.
+// What lies above is weakened by its alpha already. Both have their first row
+// at the top.
 const POINTS: &CStr = c"#version 330 core
 uniform sampler2D scene, above;
 in vec2 at;
 out vec4 color;
 void main() {
   vec4 over = texture(above, at);
-  color = vec4(over.rgb + texture(scene, vec2(at.x, 1.0 - at.y)).rgb * (1.0 - over.a), 1.0);
+  color = vec4(over.rgb + texture(scene, at).rgb * (1.0 - over.a), 1.0);
 }";
 
 const TEXTURE0: u32 = 0x84C0;

@@ -121,7 +121,7 @@ impl Canvas {
         p.changed = true;
         let n = from.len().min(p.argb.len());
         p.argb[..n].copy_from_slice(&from[..n]);
-        if cfg!(target_family = "wasm") {
+        if forger_platform::window::STAYS {
             p.argb[..n].iter_mut().for_each(|c| *c |= SOLID);
         }
     }

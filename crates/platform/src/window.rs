@@ -344,6 +344,20 @@ pub fn capture(on: bool) {
     });
 }
 
+thread_local! {
+    static SCENE: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Whether a finished picture stays on the graphics card. Metal still takes it
+/// from main memory.
+pub const STAYS: bool = cfg!(not(target_os = "macos"));
+
+/// The texture with the finished picture. From now on `show` gets what lies
+/// over it.
+pub fn scene(texture: u32, _width: u32, _height: u32) {
+    SCENE.set(texture);
+}
+
 /// Brings a finished picture to the window.
 pub fn show(pixels: &[u32], size: (u32, u32)) {
     with(|p| {
@@ -359,7 +373,7 @@ pub fn show(pixels: &[u32], size: (u32, u32)) {
         let real = open.window.inner_size();
         let mut shot = p.app.shot.is_some().then(Vec::new);
         open.window.pre_present_notify();
-        open.context.show(pixels, size, (real.width, real.height), shot.as_mut());
+        open.context.show(SCENE.get(), pixels, size, (real.width, real.height), shot.as_mut());
         // A minimized or resizing window can temporarily have no drawable.
         if shot.as_ref().is_some_and(Vec::is_empty) { return; }
         if let (Some(path), Some(shot)) = (p.app.shot.take(), shot) {

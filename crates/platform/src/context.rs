@@ -21,6 +21,9 @@ pub struct Context {
     pub gl: &'static Gl,
     pub sharing: Option<&'static Sharing>,
     canvas: Canvas,
+    /// Shows a picture that is on the card already, once one has come.
+    #[cfg(not(target_os = "macos"))]
+    above: Option<crate::above::Above>,
     #[cfg(target_os = "macos")]
     metal: Option<crate::presentation::Screen>,
 }
@@ -85,6 +88,8 @@ impl Context {
         let sharing = unsafe { Sharing::find(gl, |name: &CStr| display.get_proc_address(name)) }.map(|s| &*Box::leak(Box::new(s)));
         crate::say!("graphics: {} | {} | {}", gl.text(gl::VENDOR), gl.text(gl::RENDERER), gl.text(gl::VERSION));
         Ok((window, Self { surface, context, gl, sharing, canvas: Canvas::default(),
+            #[cfg(not(target_os = "macos"))]
+            above: None,
             #[cfg(target_os = "macos")]
             metal,
         }))
@@ -93,6 +98,10 @@ impl Context {
     /// The window has to live until this is done.
     pub fn close(self) {
         let Self { surface, context, gl, canvas, .. } = self;
+        #[cfg(not(target_os = "macos"))]
+        if let Some(above) = &self.above {
+            above.release(gl);
+        }
         if canvas.texture != 0 {
             gl.delete_framebuffers(1, &canvas.framebuffer);
             gl.delete_textures(1, &canvas.texture);
@@ -112,9 +121,32 @@ impl Context {
         }
     }
 
+    /// Bring pixels to the window by way of a texture.
+    fn carry(&mut self, pixels: &[u32], (w, h): (i32, i32), (ww, wh): (i32, i32)) {
+        let gl = self.gl;
+        if self.canvas.texture == 0 {
+            gl.gen_textures(1, &mut self.canvas.texture);
+            gl.gen_framebuffers(1, &mut self.canvas.framebuffer);
+        }
+        gl.bind_texture(gl::TEXTURE_2D, self.canvas.texture);
+        gl.bind_framebuffer(gl::READ_FRAMEBUFFER, self.canvas.framebuffer);
+        if self.canvas.size != (w as u32, h as u32) {
+            self.canvas.size = (w as u32, h as u32);
+            gl.tex_image_2d(gl::TEXTURE_2D, 0, gl::RGBA8 as i32, w, h, 0, gl::BGRA, gl::PACKED, std::ptr::null());
+            gl.framebuffer_texture_2d(gl::READ_FRAMEBUFFER, gl::COLOR_ATTACHMENT0, gl::TEXTURE_2D, self.canvas.texture, 0);
+        }
+        gl.tex_sub_image_2d(gl::TEXTURE_2D, 0, 0, 0, w, h, gl::BGRA, gl::PACKED, pixels.as_ptr().cast());
+        gl.bind_framebuffer(gl::DRAW_FRAMEBUFFER, 0);
+        // The window has its first row at the bottom.
+        gl.blit_framebuffer(0, 0, w, h, 0, wh, ww, 0, gl::COLOR_BUFFER_BIT, gl::LINEAR);
+    }
+
     /// Show ARGB pixels over the whole window. Leaves the state of OpenGL as
     /// it was. `shot` gets what is in the window.
-    pub fn show(&mut self, pixels: &[u32], size: (u32, u32), window: (u32, u32), shot: Option<&mut Vec<u32>>) {
+    ///
+    /// With a texture as `scene` the picture is in that one, and the pixels lie
+    /// over it, weakened by their alpha.
+    pub fn show(&mut self, scene: u32, pixels: &[u32], size: (u32, u32), window: (u32, u32), shot: Option<&mut Vec<u32>>) {
         let gl = self.gl;
         let (w, h) = (size.0 as i32, size.1 as i32);
         let (ww, wh) = (window.0 as i32, window.1 as i32);
@@ -129,21 +161,18 @@ impl Context {
             return;
         }
         let old = [gl::TEXTURE_BINDING_2D, gl::READ_FRAMEBUFFER_BINDING, gl::DRAW_FRAMEBUFFER_BINDING].map(|k| gl.number(k) as u32);
-        if self.canvas.texture == 0 {
-            gl.gen_textures(1, &mut self.canvas.texture);
-            gl.gen_framebuffers(1, &mut self.canvas.framebuffer);
+        #[cfg(not(target_os = "macos"))]
+        let over = scene != 0 && {
+            if self.above.is_none() {
+                self.above = crate::above::Above::new(gl);
+            }
+            self.above.as_mut().map(|above| above.draw(gl, scene, pixels, size, (ww, wh))).is_some()
+        };
+        #[cfg(target_os = "macos")]
+        let over = false && scene != 0;
+        if !over {
+            self.carry(pixels, (w, h), (ww, wh));
         }
-        gl.bind_texture(gl::TEXTURE_2D, self.canvas.texture);
-        gl.bind_framebuffer(gl::READ_FRAMEBUFFER, self.canvas.framebuffer);
-        if self.canvas.size != size {
-            self.canvas.size = size;
-            gl.tex_image_2d(gl::TEXTURE_2D, 0, gl::RGBA8 as i32, w, h, 0, gl::BGRA, gl::PACKED, std::ptr::null());
-            gl.framebuffer_texture_2d(gl::READ_FRAMEBUFFER, gl::COLOR_ATTACHMENT0, gl::TEXTURE_2D, self.canvas.texture, 0);
-        }
-        gl.tex_sub_image_2d(gl::TEXTURE_2D, 0, 0, 0, w, h, gl::BGRA, gl::PACKED, pixels.as_ptr().cast());
-        gl.bind_framebuffer(gl::DRAW_FRAMEBUFFER, 0);
-        // The window has its first row at the bottom.
-        gl.blit_framebuffer(0, 0, w, h, 0, wh, ww, 0, gl::COLOR_BUFFER_BIT, gl::LINEAR);
         if let Some(shot) = shot {
             shot.resize((ww * wh) as usize, 0);
             gl.bind_framebuffer(gl::READ_FRAMEBUFFER, 0);

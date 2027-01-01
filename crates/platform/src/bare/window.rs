@@ -42,3 +42,7 @@ pub fn mouse() -> (i32, i32, u32) {
 pub fn capture(_on: bool) {}
 
 pub fn show(_pixels: &[u32], _size: (u32, u32)) {}
+
+pub const STAYS: bool = true;
+
+pub fn scene(_texture: u32, _width: u32, _height: u32) {}

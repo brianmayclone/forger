@@ -3,6 +3,7 @@
 
 mod canvas;
 mod clipboard;
+pub mod display;
 mod events;
 mod fonts;
 mod window;

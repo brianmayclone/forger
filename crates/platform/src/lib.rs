@@ -11,6 +11,11 @@ pub mod context;
 mod egl;
 #[cfg(all(feature = "screen", target_os = "macos"))]
 mod presentation;
+#[cfg(all(feature = "screen", not(target_os = "macos"), not(target_family = "wasm")))]
+mod above;
+#[cfg(any(feature = "screen", target_family = "wasm"))]
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+mod bands;
 pub mod clipboard;
 pub mod clock;
 pub mod gl;

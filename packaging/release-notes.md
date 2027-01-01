@@ -18,8 +18,8 @@ New since 0.7.28
   its resolution and a limit of pictures per second. A new resolution goes back
   by itself unless you confirm it within 15 seconds. F11 and Alt+Enter switch
   full screen on and off.
-- **Very fine screens.** The land can have fewer points than the screen, while
-  menus and text stay sharp. "Auto" chooses by itself and goes lower when the
+- **Very fine screens.** Menus grow with the screen, or have the size you choose.
+  The land can have fewer points than the screen, while menus and text stay sharp. "Auto" chooses by itself and goes lower when the
   graphics card does not keep up.
 
 Coming from a version before 0.6.24, the first start of an older world changes

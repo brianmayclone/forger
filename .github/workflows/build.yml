@@ -11,6 +11,9 @@ on:
       anyos:
         description: Commit of anyOS
         default: main
+      version:
+        description: Such as v0.7.28, otherwise the number of this run is the last one
+        default: ''
 
 permissions:
   contents: read
@@ -24,7 +27,7 @@ env:
   CARGO_INCREMENTAL: 0
   # The last number is the one of the build and always rises, as in anyOS.
   # It is the version everywhere, a tagged version has its own.
-  FORGER_TAG: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.7.{0}', github.run_number) }}
+  FORGER_TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version || format('v0.7.{0}', github.run_number) }}
 
 jobs:
   # Linux computers are the cheapest, so they do everything they can: both

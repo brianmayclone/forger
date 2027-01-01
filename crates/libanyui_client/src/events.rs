@@ -1,7 +1,7 @@
 //! Hands what happens to the functions the game has registered. None of them
 //! runs while another one does.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::time::{Duration, Instant};
 
 use forger_platform::input;
@@ -50,6 +50,7 @@ struct Timer {
 
 thread_local! {
     static SLOTS: RefCell<[Option<Callback>; 10]> = const { RefCell::new([NONE; 10]) };
+    static INTERVAL: Cell<Option<Duration>> = const { Cell::new(None) };
     static TIMER: RefCell<Option<Timer>> = const { RefCell::new(None) };
 }
 
@@ -65,6 +66,18 @@ fn call(slot: Slot, args: [u32; 3]) {
             s.borrow_mut()[slot as usize].get_or_insert(f);
         });
     }
+}
+
+fn interval(hertz: Option<u32>) -> Duration {
+    match hertz {
+        Some(n @ (30 | 60 | 120)) => Duration::from_secs_f64(1.0 / n as f64),
+        // Zero follows the display, including changes while moving the window.
+        _ => Duration::ZERO,
+    }
+}
+
+pub(crate) fn limit(hertz: Option<u32>) {
+    INTERVAL.set(Some(interval(hertz)));
 }
 
 /// One timer is enough for the game.
@@ -122,7 +135,16 @@ fn turn(wait: Duration) -> bool {
     if let Some(mut timer) = timer {
         (timer.work)();
         // A late timer does not catch up.
-        timer.due = (timer.due + timer.every).max(Instant::now());
+        let every = match INTERVAL.get() {
+            Some(Duration::ZERO) => {
+                let rate = forger_platform::display::refresh_millihertz();
+                // In the browser requestAnimationFrame already sets the pace.
+                if rate == 0 { Duration::ZERO } else { Duration::from_secs_f64(1000.0 / rate as f64) }
+            }
+            Some(period) => period,
+            None => timer.every,
+        };
+        timer.due = (timer.due + every).max(Instant::now());
         TIMER.with(|t| {
             t.borrow_mut().get_or_insert(timer);
         });
@@ -150,4 +172,18 @@ pub fn run() {
 
 pub fn quit() {
     window::close();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn drawing_limits_do_not_round_to_whole_milliseconds() {
+        for rate in [30, 60, 120] {
+            let second = interval(Some(rate)) * rate;
+            assert!(second.abs_diff(Duration::from_secs(1)) < Duration::from_micros(1));
+        }
+        assert_eq!(interval(None), Duration::ZERO);
+        assert_eq!(interval(Some(0)), Duration::ZERO);
+    }
 }

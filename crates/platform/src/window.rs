@@ -1,6 +1,8 @@
 //! The window of the game with keyboard and mouse. All of this belongs to
 //! the main thread, as macOS demands.
 
+pub(crate) mod display;
+
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::time::Duration;
@@ -11,7 +13,7 @@ use winit::event::{DeviceEvent, DeviceId, ElementState, KeyEvent, MouseButton, M
 use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use winit::platform::pump_events::EventLoopExtPumpEvents;
-use winit::window::{CursorGrabMode, Fullscreen, Window, WindowAttributes, WindowId};
+use winit::window::{CursorGrabMode, Window, WindowAttributes, WindowId};
 
 use crate::context::Context;
 use crate::gl::Gl;
@@ -29,6 +31,7 @@ fn key_of(key: &Key) -> Option<(u32, u32)> {
 }
 
 struct Open {
+    display: display::State,
     window: Window,
     context: Context,
 }
@@ -61,10 +64,11 @@ fn factor(window: &Window) -> f64 {
 
 impl App {
     fn toggle_fullscreen(&mut self) {
-        let Some(open) = &self.open else { return };
-        let full = open.window.fullscreen().is_none();
-        open.window.set_fullscreen(full.then_some(Fullscreen::Borderless(None)));
-        self.events.push_back(Event::Fullscreen(full));
+        let Some(open) = &mut self.open else { return };
+        match open.display.toggle(&open.window) {
+            Ok(full) => self.events.push_back(Event::Fullscreen(full)),
+            Err(why) => crate::say!("cannot switch display: {why}"),
+        }
     }
 
     fn key(&mut self, event: &KeyEvent) {
@@ -123,7 +127,7 @@ impl ApplicationHandler for App {
         let size = LogicalSize::new(self.wanted.0, self.wanted.1);
         let window = WindowAttributes::default().with_title(&self.title).with_inner_size(size).with_min_inner_size(LogicalSize::new(480, 360));
         match Context::open(events, system_attributes(window)) {
-            Ok((window, context)) => self.open = Some(Open { window, context }),
+            Ok((window, context)) => self.open = Some(Open { display: display::State::new(events), window, context }),
             Err(why) => self.failed = Some(why),
         }
     }
@@ -274,6 +278,11 @@ pub fn open(title: &str, width: u32, height: u32) -> Result<(), String> {
 pub fn pump(wait: Duration) {
     with(|p| {
         p.events.pump_app_events(Some(wait), &mut p.app);
+        if let Some(open) = &mut p.app.open {
+            if let Some(full) = open.display.poll(&open.window) {
+                p.app.events.push_back(Event::Fullscreen(full));
+            }
+        }
         p.app.play();
     });
 }
@@ -307,8 +316,9 @@ pub fn shut() {
         work();
     }
     let Some(Platform { events, mut app }) = PLATFORM.with(|p| p.borrow_mut().take()) else { return };
-    if let Some(Open { window, context }) = app.open.take() {
+    if let Some(Open { window, context, mut display }) = app.open.take() {
         // OpenGL belongs to the window and goes first.
+        display.close(&window);
         context.close();
         drop(window);
     }

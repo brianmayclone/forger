@@ -205,8 +205,30 @@ export class Input {
     this.hint.hidden = !this.wanted || this.locked;
   }
 
-  fullscreen() {
-    const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: "hide" });
-    done.catch((why) => console.log(`no whole screen: ${why}`));
+  // Buttons and keys toggle directly in the gesture. The worker asks for
+  // a particular state. If activation expired, never borrow a later click.
+  async fullscreen(full = !(this.pendingFull ?? document.fullscreenElement)) {
+    const pending = this.pendingFull !== undefined;
+    this.pendingFull = full;
+    if (pending) return;
+    try {
+      while (this.pendingFull !== !!document.fullscreenElement) {
+        const enter = this.pendingFull;
+        if (enter) {
+          if (!CAN || navigator.userActivation?.isActive === false) break;
+          await document.documentElement.requestFullscreen({ navigationUI: "hide" });
+        } else {
+          await document.exitFullscreen();
+        }
+        // Successful changes are reported by fullscreenchange, including
+        // when the user leaves via the browser. Only follow a newer request.
+        if (enter === this.pendingFull) return;
+      }
+    } catch (why) {
+      console.log(`no whole screen: ${why}`);
+    } finally {
+      this.pendingFull = undefined;
+    }
+    this.event(FULL, +!!document.fullscreenElement);
   }
 }

@@ -115,7 +115,7 @@ what a page has stored, so save worlds you care about.
 | <kbd>M</kbd> | Map |
 | <kbd>H</kbd> | Helper |
 | <kbd>Esc</kbd> | Pause |
-| <kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd> | Whole screen |
+| <kbd>F11</kbd> or <kbd>Alt</kbd>+<kbd>Enter</kbd> | Toggle full screen |
 
 Saved games, settings and `forger.log` are in the folder `.forger` in your
 home folder. They stay when you remove Forger. Newer versions that the game
@@ -187,6 +187,9 @@ python3 tools/package.py aarch64-pc-windows-gnullvm
 ```
 
 `cargo test --workspace` runs the tests of the connecting parts.
+`tools/display.sh` checks window sizes, fullscreen shortcuts and missing
+monitor settings on private 1440×900 and 5120×2880 Linux displays. It needs
+Xvfb, Openbox, xprop, xrandr and xdotool.
 `tools/play.sh` plays a script of input on an invisible screen on Linux (needs
 `xvfb`) and saves pictures. `tools/play_package.py PROGRAM FOLDER` starts an
 installed game on any system and saves a picture of title and world.

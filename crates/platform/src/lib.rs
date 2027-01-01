@@ -17,6 +17,7 @@ mod above;
 #[cfg_attr(target_os = "macos", allow(dead_code))]
 mod bands;
 pub mod clipboard;
+pub mod display;
 pub mod clock;
 pub mod gl;
 pub mod input;

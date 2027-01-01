@@ -156,6 +156,9 @@ async function start() {
       stage.focus();
       globalThis.forgerRuns = true;
     },
+    fullscreen({ fullscreen }) {
+      input.fullscreen(fullscreen);
+    },
     capture({ capture }) {
       input.capture(capture);
       // Some browsers ask the player, so this waits for a pause.

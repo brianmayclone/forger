@@ -93,10 +93,14 @@ function game({ module, memory, control, given, saved, args, variables, canvas, 
     wasi_snapshot_preview1: wasi({ memory, files, args, variables }),
     gl: calls,
     forger: {
+      points(out) {
+        new Uint32Array(memory.buffer, out, 2).set([Atomics.load(control, REAL_WIDTH), Atomics.load(control, REAL_HEIGHT)]);
+      },
       size(out) {
         new Uint32Array(memory.buffer, out, 2).set([Atomics.load(control, WIDTH), Atomics.load(control, HEIGHT)]);
       },
       capture: (on) => postMessage({ capture: !!on }),
+      fullscreen: (on) => postMessage({ fullscreen: !!on }),
       scene: (texture) => (screen.scene = drawing.thing(texture)),
       show(at, w, h, changed) {
         if (running) {

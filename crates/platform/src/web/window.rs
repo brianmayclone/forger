@@ -16,7 +16,9 @@ mod page {
     extern "C" {
         /// Points of the picture, width and height.
         pub fn size(out: *mut [u32; 2]);
+        pub fn points(out: *mut [u32; 2]);
         pub fn capture(on: u32);
+        pub fn fullscreen(on: u32);
         /// The texture that lies below what `show` brings.
         pub fn scene(texture: u32, width: u32, height: u32);
         /// ARGB, weakened by its alpha. Of 32 equal bands from top to bottom
@@ -37,6 +39,7 @@ struct Page {
     mouse: (i32, i32),
     held: u32,
     captured: bool,
+    fullscreen: bool,
     script: Option<Script>,
     shot: Option<std::path::PathBuf>,
 }
@@ -97,7 +100,10 @@ pub extern "C" fn forger_event(kind: u32, a: i32, b: i32, c: i32) {
             p.held = 0;
             p.events.push_back(Event::Blur);
         }
-        8 => p.events.push_back(Event::Fullscreen(a != 0)),
+        8 => {
+            p.fullscreen = a != 0;
+            p.events.push_back(Event::Fullscreen(p.fullscreen));
+        }
         9 => p.events.push_back(Event::Close),
         _ => {}
     });
@@ -155,6 +161,13 @@ pub fn size() -> (u32, u32) {
     (out[0], out[1])
 }
 
+pub fn web_points() -> [u32; 2] {
+    let mut out = [0; 2];
+    // SAFETY: the worker writes exactly two unsigned dimensions.
+    unsafe { page::points(&mut out) };
+    out
+}
+
 /// Where the mouse is and which button is held.
 pub fn mouse() -> (i32, i32, u32) {
     with(|p| (p.mouse.0, p.mouse.1, p.held)).unwrap_or_default()
@@ -169,6 +182,17 @@ pub fn capture(on: bool) {
 
 /// A finished picture stays on the graphics card.
 pub const STAYS: bool = true;
+
+/// Only the page can change this. Wait for Event::Fullscreen, including
+/// when the browser has refused the request or the player pressed Escape.
+pub fn web_fullscreen(full: bool) {
+    // SAFETY: only a message to the page.
+    unsafe { page::fullscreen(full as u32) };
+}
+
+pub fn web_is_fullscreen() -> bool {
+    with(|p| p.fullscreen).unwrap_or(false)
+}
 
 /// The finished picture of the game, as the number of its texture.
 pub fn scene(texture: u32, width: u32, height: u32) {

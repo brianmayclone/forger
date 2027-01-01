@@ -110,10 +110,15 @@ fn light(eye: V3, target: V3, radius: f32, anchor: V3, size: u32) -> Mat4 {
     light
 }
 
+/// Whether a processor plays graphics card.
+pub(crate) fn by_processor() -> bool {
+    let card = gl().text(GL_RENDERER).to_lowercase();
+    ["llvmpipe", "softpipe", "swiftshader", "software"].iter().any(|n| card.contains(n))
+}
+
 /// A processor that plays graphics card has no time for fine maps.
 fn best_size() -> u32 {
-    let card = gl().text(GL_RENDERER).to_lowercase();
-    let slow = ["llvmpipe", "softpipe", "swiftshader", "software"].iter().any(|n| card.contains(n));
+    let slow = by_processor();
     let wish = std::env::var("FORGER_SHADOWS").ok().and_then(|v| v.parse().ok());
     let most = gl().number(GL_MAX_TEXTURE_SIZE).max(SIZE as i32) as u32;
     wish.unwrap_or(if slow { SIZE } else { SIZE * FINER }).clamp(SIZE, most)

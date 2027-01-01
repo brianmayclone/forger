@@ -75,6 +75,9 @@ fn reads_bc5() -> bool {
 pub fn has_extension(name: &str) -> bool {
     match name {
         "GL_EXT_texture_array" | "GL_EXT_texture_compression_rgtc" | "GL_EXT_texture_compression_bptc" => true,
+        // Not one of OpenGL: the game leaves out what takes a processor too
+        // long. FORGER_RELIEF=on shows it all the same, for pictures of tests.
+        "FORGER_drawn_by_processor" => crate::shadow::by_processor() && std::env::var_os("FORGER_RELIEF").is_none(),
         _ => gl().has_extension(name),
     }
 }

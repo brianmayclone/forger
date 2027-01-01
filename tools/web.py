@@ -43,7 +43,7 @@ HEADERS = {"Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-Embedder-P
 # Bytes before the pictures in a file of materials.
 HEAD = 16
 # The game starts without these and shows them once they are there.
-LATER = {"textures/colors.tex", "textures/slopes.tex"}
+LATER = {"textures/colors.tex", "textures/slopes.tex", "textures/stuff.tex"}
 
 
 def pack(job):

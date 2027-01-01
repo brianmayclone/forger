@@ -12,19 +12,15 @@
 The files that end in `-update.tar.gz`, `update.txt` and `update.sig` are for
 the game itself.
 
-New since 0.6.27
+New since 0.7.28
 
-- **On slopes.** People and animals follow the ground with their feet instead of
-  standing level on a hillside.
-- **Trees and woods.** With a strong 3D card, oaks and spruces have grown anew,
-  with forked boughs, small leaves and the sky between them. Fallen leaves and
-  ferns cover the ground of woods, and high grass stands on meadows.
-- **New animals.** Snakes bask in the desert by day, scorpions roam it at night.
-  Both warn before they strike. Pike hunt in deep lakes.
-- **Light.** With a strong 3D card, sunbeams fall through leaves, clouds cast
-  shadows, leaves and sand fly in the wind, and colours are deeper. Each effect
-  can be turned off in the settings, and a card that does not keep up gets less
-  of them by itself.
+- **Display settings.** Window, borderless window or full screen, the monitor,
+  its resolution and a limit of pictures per second. A new resolution goes back
+  by itself unless you confirm it within 15 seconds. F11 and Alt+Enter switch
+  full screen on and off.
+- **Very fine screens.** The land can have fewer points than the screen, while
+  menus and text stay sharp. "Auto" chooses by itself and goes lower when the
+  graphics card does not keep up.
 
 Coming from a version before 0.6.24, the first start of an older world changes
 its file. The game keeps a copy from before, because those versions cannot

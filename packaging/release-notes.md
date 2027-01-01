@@ -12,23 +12,19 @@
 The files that end in `-update.tar.gz`, `update.txt` and `update.sig` are for
 the game itself.
 
-New since 0.6.26
+New since 0.6.27
 
-- **Rain and snow.** Wet grass, earth, sand, wood and brick turn darker, not
-  paler. Snow ends in round edges. With a 3D card, drops stand on window panes.
-  With a strong one, puddles fill the real hollows of the ground and mirror the
-  slopes around them.
-- **Materials.** With a strong 3D card, joints and stones have real depth,
-  throw small shadows, and each material shines in its own way.
-- **Breaking.** Stone, ore, metal, wood and glass crack where the tool meets
-  them and fall into pieces of their own kind, with dust in their colour.
-- **Water.** Whoever wades pushes a wave ahead, animals leave a wake, and what
-  falls in makes rings that come back from walls.
-- **Caves and light.** Caves have rounded walls of rock and lakes with curved
-  shores. Without a 3D card, torches, lamps and lava now light up what is
-  around them.
-- Heads, wings and tails of animals no longer stick in walls.
-- With a 3D card, grass bends where somebody walks and stands up again.
+- **On slopes.** People and animals follow the ground with their feet instead of
+  standing level on a hillside.
+- **Trees and woods.** With a strong 3D card, oaks and spruces have grown anew,
+  with forked boughs, small leaves and the sky between them. Fallen leaves and
+  ferns cover the ground of woods, and high grass stands on meadows.
+- **New animals.** Snakes bask in the desert by day, scorpions roam it at night.
+  Both warn before they strike. Pike hunt in deep lakes.
+- **Light.** With a strong 3D card, sunbeams fall through leaves, clouds cast
+  shadows, leaves and sand fly in the wind, and colours are deeper. Each effect
+  can be turned off in the settings, and a card that does not keep up gets less
+  of them by itself.
 
 Coming from a version before 0.6.24, the first start of an older world changes
 its file. The game keeps a copy from before, because those versions cannot
@@ -39,7 +35,7 @@ background and run from the next start on. This was tried on Linux and Windows
 on ARM, not yet on Windows x64 and macOS. If you have an older version, please
 install this one by hand once.
 
-**Multiplayer requires protocol 46.** Update both the server and every
+**Multiplayer requires protocol 47.** Update both the server and every
 player's copy of Forger before joining, even in an existing world.
 
 An early version, see the

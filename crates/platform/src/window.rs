@@ -57,6 +57,16 @@ struct App {
     shot: Option<std::path::PathBuf>,
 }
 
+/// Menus keep some room. What the player chose ends where the settings stop to
+/// offer it, or nobody could take it back in a smaller window.
+fn scale(window: [u32; 2], system: f64, chosen: u32) -> f64 {
+    let (wish, least) = match chosen {
+        0 => (system.round().max((window[1] as f64 / 1080.0).round()), [800, 450]),
+        n => (n as f64, [1000, 560]),
+    };
+    wish.min((window[0] / least[0]).min(window[1] / least[1]) as f64).max(1.0)
+}
+
 /// What the player chose for `factor`, 0 for what suits the screen.
 static MAGNIFY: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
@@ -68,14 +78,7 @@ pub fn magnify(points: u32) {
 fn factor(window: &Window) -> f64 {
     // Letters would be tiny on a very fine screen that nobody has set up.
     let size = window.inner_size();
-    let fine = (size.height as f64 / 1080.0).round();
-    let wish = match MAGNIFY.load(std::sync::atomic::Ordering::Relaxed) {
-        0 => window.scale_factor().round().max(fine),
-        n => n as f64,
-    };
-    // Every page needs some room.
-    let most = (size.width as f64 / 800.0).min(size.height as f64 / 450.0).floor();
-    wish.min(most).max(1.0)
+    scale([size.width, size.height], window.scale_factor(), MAGNIFY.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 impl App {
@@ -425,4 +428,24 @@ pub fn show(pixels: &[u32], size: (u32, u32)) {
             }
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::scale;
+
+    #[test]
+    fn menus_grow_with_the_screen_and_shrink_again() {
+        for (window, system, chosen, now) in [
+            ([5120, 2880], 1.0, 0, 3.0),
+            ([5120, 2880], 1.0, 4, 4.0),
+            ([3840, 2160], 1.0, 0, 2.0),
+            ([2560, 1440], 1.0, 0, 1.0),
+            ([1920, 1080], 1.0, 4, 1.0),
+            ([1600, 900], 2.0, 0, 2.0),
+            ([640, 400], 2.0, 3, 1.0),
+        ] {
+            assert_eq!(scale(window, system, chosen), now, "{window:?} {system} {chosen}");
+        }
+    }
 }

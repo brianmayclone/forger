@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="failed">Forger zatrzymał się z powodu błędu.</string>
-    <string name="allow">Zezwól grze Forger na instalowanie własnych aktualizacji, wróć i dotknij przycisku jeszcze raz.</string>
     <string name="menu">Menu</string>
     <string name="bag">Zapasy</string>
     <string name="more">Więcej</string>
@@ -20,4 +19,11 @@
     <string name="uncouple">Odczep</string>
     <string name="close">Zamknij</string>
     <string name="write">Klawiatura</string>
+    <string name="costs">Jest wersja %1$s, około %2$d MB. Pobrać ją przez dane komórkowe? W przeciwnym razie pobierze się sama, gdy będzie Wi-Fi.</string>
+    <string name="load">Pobierz teraz</string>
+    <string name="later">Później</string>
+    <string name="ready">Wersja %1$s jest pobrana i sprawdzona. Twoje światy pozostaną bez zmian. Android zapyta jeszcze raz.</string>
+    <string name="now">Zainstaluj teraz</string>
+    <string name="allow">Android chce jednorazowej zgody, aby Forger mógł instalować własne aktualizacje. Włącz „Zezwalaj z tego źródła” na następnej stronie i wróć.</string>
+    <string name="settings">Otwórz ustawienia</string>
 </resources>

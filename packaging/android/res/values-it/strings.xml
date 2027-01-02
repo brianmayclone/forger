@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="failed">Forger si è fermato per un errore.</string>
-    <string name="allow">Consenti a Forger di installare i propri aggiornamenti, poi torna indietro e tocca di nuovo il pulsante.</string>
     <string name="menu">Menu</string>
     <string name="bag">Scorte</string>
     <string name="more">Altro</string>
@@ -20,4 +19,11 @@
     <string name="uncouple">Sgancia</string>
     <string name="close">Chiudi</string>
     <string name="write">Tastiera</string>
+    <string name="costs">È disponibile la versione %1$s, circa %2$d MB. Scaricarla con i dati mobili? Altrimenti arriverà da sola appena c’è il Wi-Fi.</string>
+    <string name="load">Scarica ora</string>
+    <string name="later">Più tardi</string>
+    <string name="ready">La versione %1$s è stata scaricata e controllata. I tuoi mondi restano come sono. Android te lo chiederà ancora una volta.</string>
+    <string name="now">Installa ora</string>
+    <string name="allow">Android vuole una volta il tuo permesso perché Forger installi i propri aggiornamenti. Attiva “Consenti da questa origine” nella pagina seguente e torna qui.</string>
+    <string name="settings">Apri impostazioni</string>
 </resources>

@@ -53,9 +53,12 @@ stick moves a pointer and A chooses.
 
 The game looks for `update-android.txt` in the newest release, signed with the
 same key as `update.txt` of the other versions. If the signature and the SHA-256
-of the package are right, the start page offers "New version: install". Then
-**Android asks the player**, as it does for every app from outside a store. The
-first time it also wants the permission to install from Forger. Android itself
+of the package are right, the first page asks "Install now / Later", never while
+somebody plays. After "Later" there is still a button. Then **Android asks the
+player**, as it does for every app from outside a store. The first time it also
+wants the permission to install from Forger, which the game explains before.
+Over mobile data nothing is loaded without a yes. Otherwise it waits for Wi-Fi,
+and goes on where a download has stopped. Android itself
 refuses packages that are not signed with the same key as the installed one.
 
 ## Key of the package

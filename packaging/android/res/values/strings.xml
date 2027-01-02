@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="failed">Forger has stopped because of an error.</string>
-    <string name="allow">Allow Forger to install its own updates, then go back and tap the button again.</string>
     <string name="menu">Menu</string>
     <string name="bag">Supplies</string>
     <string name="more">More</string>
@@ -20,4 +19,11 @@
     <string name="uncouple">Uncouple</string>
     <string name="close">Close</string>
     <string name="write">Keyboard</string>
+    <string name="costs">Version %1$s is there, about %2$d MB. Load it over mobile data? Otherwise it comes by itself as soon as there is Wi-Fi.</string>
+    <string name="load">Load now</string>
+    <string name="later">Later</string>
+    <string name="ready">Version %1$s is loaded and checked. Your worlds stay as they are. Android will ask you once more.</string>
+    <string name="now">Install now</string>
+    <string name="allow">Android wants your permission once, so that Forger may install its own updates. Switch on “Allow from this source” on the next page and come back.</string>
+    <string name="settings">Open settings</string>
 </resources>

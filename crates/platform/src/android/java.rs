@@ -90,7 +90,7 @@ pub fn redirect(url: &str) -> Option<String> {
 }
 
 /// Loads an address to a file and gives its size. Below zero: -1 the network,
-/// -2 the storage, -3 more than `most`, -404 there is no such file.
+/// -2 the storage, -3 more than `most`, -5 it waits for Wi-Fi, -404 there is no such file.
 pub fn fetch(url: &str, file: &str, most: u64) -> i64 {
     call("fetch", |env, game| {
         let (url, file) = (env.new_string(url)?, env.new_string(file)?);
@@ -98,6 +98,23 @@ pub fn fetch(url: &str, file: &str, most: u64) -> i64 {
         env.call_method(game, "fetch", "(Ljava/lang/String;Ljava/lang/String;J)J", &[JValue::Object(&url), JValue::Object(&file), most])?.j()
     })
     .unwrap_or(-1)
+}
+
+/// Returns when this package may be loaded: in Wi-Fi at once,
+/// otherwise when the player agrees.
+pub fn wait_for_network(version: &str, url: &str) {
+    call("await", |env, game| {
+        let (version, url) = (env.new_string(version)?, env.new_string(url)?);
+        env.call_method(game, "await", "(Ljava/lang/String;Ljava/lang/String;)V", &[JValue::Object(&version), JValue::Object(&url)]).map(|_| ())
+    });
+}
+
+/// Asks on the first page whether the package shall be installed now or later.
+pub fn offer(version: &str, file: &str) {
+    call("offer", |env, game| {
+        let (version, file) = (env.new_string(version)?, env.new_string(file)?);
+        env.call_method(game, "offer", "(Ljava/lang/String;Ljava/lang/String;)V", &[JValue::Object(&version), JValue::Object(&file)]).map(|_| ())
+    });
 }
 
 /// Android asks the player whether this package may be installed.

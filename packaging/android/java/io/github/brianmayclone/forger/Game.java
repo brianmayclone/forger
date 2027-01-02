@@ -34,6 +34,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
     private SurfaceView picture;
     private Touch touch;
     private Hands hands;
+    private Updates updates;
     private WifiManager.MulticastLock air;
     private static boolean started;
 
@@ -68,6 +69,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
             return insets;
         });
         setContentView(root);
+        updates = new Updates(this);
         whole();
         Native.start(this, getPackageCodePath(), variables());
         if (Build.VERSION.SDK_INT >= 29) {
@@ -118,6 +120,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
         if (focused) whole();
         else touch.letGo();
         hands.focused(focused);
+        if (focused) updates.look();
     }
 
     @Override
@@ -126,6 +129,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
         if (touch == null) return;
         air.acquire();
         Native.resume();
+        updates.back();
     }
 
     @Override
@@ -196,6 +200,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
         runOnUiThread(() -> {
             touch.situation(state, fields, point);
             hands.situation(state, point);
+            updates.look();
         });
     }
 
@@ -242,10 +247,19 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
     }
 
     long fetch(String url, String file, long most) {
-        return Net.fetch(url, file, most);
+        return Net.fetch(url, file, most, updates);
     }
 
     boolean install(String file) {
-        return Installer.begin(this, new File(file));
+        runOnUiThread(() -> updates.install(new File(file)));
+        return true;
+    }
+
+    void await(String version, String url) {
+        updates.await(version, url);
+    }
+
+    void offer(String version, String file) {
+        updates.offer(version, file);
     }
 }

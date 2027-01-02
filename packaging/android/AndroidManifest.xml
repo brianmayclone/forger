@@ -4,6 +4,8 @@
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
     <!-- Games with others, and newer versions. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- To load newer versions over mobile data only after a yes. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- To be found by others in the home network. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <!-- To hand a newer version to Android, which asks the player. -->

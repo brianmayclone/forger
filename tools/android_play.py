@@ -114,6 +114,23 @@ class Play:
         k = self.state()[1]
         return self.size[0] / k, self.size[1] / k
 
+    def press(self, words, name, seconds):
+        """A button of Android with these words."""
+        end = time.monotonic() + seconds
+        while True:
+            shell("uiautomator dump /sdcard/ui.xml", check=False)
+            ui = shell("cat /sdcard/ui.xml", check=False)
+            found = re.search(rf'(?i)text="{words}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui)
+            if found:
+                break
+            if time.monotonic() > end:
+                raise RuntimeError(f"no button {words}: {re.findall('text=.([^ ]+)', ui)[:30]} {self.log()[-500:]}")
+            time.sleep(2)
+        self.picture(name)
+        a, b, c, d = map(int, found.groups())
+        shell(f"input tap {(a + c) // 2} {(b + d) // 2}")
+        time.sleep(1)
+
     def entry(self, number):
         _, high = self.points()
         top = max(12, (high - LOGO - 36 - ENTRIES * LINE) / 2) + LOGO + 36
@@ -227,10 +244,10 @@ def main():
             play.until("the visit", lambda: said("joined"), 300)
             play.until("the world of the server", lambda: (play.state() or [0])[0] & WORLD, 120)
             time.sleep(20)
-            play.picture("14-visit")
+            play.picture("v1-visit")
             shell("cmd connectivity airplane-mode enable; svc wifi disable; svc data disable", check=False)
             time.sleep(40)
-            play.picture("15-no-network")
+            play.picture("v2-no-network")
             shell("cmd connectivity airplane-mode disable; svc wifi enable; svc data enable", check=False)
             play.until("coming back after the network was away", lambda: said("joined") > 1, 180)
             before = said("joined")
@@ -239,7 +256,7 @@ def main():
             shell(f"am start -W -n {APP}/.Game")
             play.until("coming back from elsewhere", lambda: said("joined") > before or play.state()[0] & WORLD and said("left") < before, 180)
             time.sleep(8)
-            play.picture("16-visit-again")
+            play.picture("v3-visit-again")
         finally:
             server.terminate()
 
@@ -267,29 +284,24 @@ def main():
             raise RuntimeError("; ".join(bad)[:900])
 
     def update():
-        shell(f"appops set {APP} REQUEST_INSTALL_PACKAGES allow")
+        # Over mobile data, so it has to ask before it loads.
+        shell("svc wifi disable; svc data enable", check=False)
         play.start(updates)
         play.ready()
+        play.press("Load now", "11-mobile-data", 90)
         play.until("the download", lambda: "is ready for the next start" in play.log(), 300)
-        time.sleep(3)
-        play.picture("11-update")
-        wide, high = play.points()
-        # Left of the button about the game. Its width depends on the language.
-        play.tap(wide - 230, high - 36)
+        play.press("Install now", "12-install", 60)
+        play.press("Open settings", "13-permission", 60)
+        time.sleep(4)
+        play.picture("13-settings")
+        shell(f"appops set {APP} REQUEST_INSTALL_PACKAGES allow")
+        shell("input keyevent BACK")
         play.until("the question", lambda: "packageinstaller" in shell("dumpsys activity activities | grep -i resumed", check=False).lower(), 90)
-        time.sleep(3)
-        play.picture("12-question")
-        shell("uiautomator dump /sdcard/ui.xml > /dev/null")
-        ui = shell("cat /sdcard/ui.xml")
-        found = re.search(r'text="(?:Update|UPDATE|Install|INSTALL)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui)
-        if not found:
-            raise RuntimeError(f"no button to say yes: {ui[:900]}")
-        a, b, c, d = map(int, found.groups())
-        shell(f"input tap {(a + c) // 2} {(b + d) // 2}")
+        play.press("(?:Update|Install)", "14-question", 60)
         play.until("version 0.0.2", lambda: "versionName=0.0.2" in shell(f"dumpsys package {APP}"), 180)
         play.start()
         play.ready()
-        play.picture("13-updated")
+        play.picture("15-updated")
         if not shell(f"run-as {APP} grep -rl Emulator files/.forger", check=False).strip():
             raise RuntimeError("the world did not survive the update")
 

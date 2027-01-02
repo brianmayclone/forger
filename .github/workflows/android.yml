@@ -90,15 +90,19 @@ jobs:
       - name: Start the emulator
         run: |
           sudo chmod 666 /dev/kvm
+          # Otherwise avdmanager and the emulator use different folders.
+          export ANDROID_AVD_HOME="$HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME" out
           image="system-images;android-${{ matrix.api }};google_apis;x86_64"
           manager=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | tail -1)
           yes | "$manager/sdkmanager" --install emulator "$image" > /dev/null
           echo no | "$manager/avdmanager" create avd -n test -k "$image" > /dev/null
-          config=$(find ~/.android ~/.config -name config.ini -path '*test.avd*' 2>/dev/null | head -1)
+          config="$ANDROID_AVD_HOME/test.avd/config.ini"
           size=${{ matrix.size }}
           printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nhw.ramSize=6144\ndisk.dataPartition.size=6G\nhw.keyboard=yes\n' "${size#*x}" "${size%x*}" "${{ matrix.density }}" >> "$config"
-          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 6144 > emulator.log 2>&1 &
-          timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 6144 > out/emulator.log 2>&1 &
+          sleep 20; cat out/emulator.log; kill -0 $!
+          timeout 420 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
       - name: Play
         run: python3 tools/android_play.py packages out
       - if: always()

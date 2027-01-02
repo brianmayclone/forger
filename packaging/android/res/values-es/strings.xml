@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="failed">Forger se ha detenido por un error.</string>
-    <string name="allow">Permite que Forger instale sus propias actualizaciones, vuelve atrás y toca otra vez el botón.</string>
     <string name="menu">Menú</string>
     <string name="bag">Provisiones</string>
     <string name="more">Más</string>
@@ -20,4 +19,11 @@
     <string name="uncouple">Desenganchar</string>
     <string name="close">Cerrar</string>
     <string name="write">Teclado</string>
+    <string name="costs">Ya está la versión %1$s, unos %2$d MB. ¿Cargarla con datos móviles? Si no, llegará sola en cuanto haya wifi.</string>
+    <string name="load">Cargar ahora</string>
+    <string name="later">Más tarde</string>
+    <string name="ready">La versión %1$s está cargada y comprobada. Tus mundos se quedan como están. Android te preguntará una vez más.</string>
+    <string name="now">Instalar ahora</string>
+    <string name="allow">Android quiere tu permiso una vez para que Forger instale sus propias actualizaciones. Activa «Permitir desde esta fuente» en la página siguiente y vuelve.</string>
+    <string name="settings">Abrir ajustes</string>
 </resources>

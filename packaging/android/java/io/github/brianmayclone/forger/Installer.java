@@ -6,10 +6,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
-import android.net.Uri;
 import android.os.Build;
-import android.provider.Settings;
-import android.widget.Toast;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -20,15 +17,7 @@ import java.nio.file.Files;
 final class Installer {
     private Installer() {}
 
-    static boolean begin(Activity game, File file) {
-        if (!game.getPackageManager().canRequestPackageInstalls()) {
-            // Android wants this once for every app that brings others.
-            game.runOnUiThread(() -> {
-                Toast.makeText(game, R.string.allow, Toast.LENGTH_LONG).show();
-                game.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + game.getPackageName())));
-            });
-            return true;
-        }
+    static void begin(Activity game, File file) {
         new Thread(() -> {
             try {
                 hand(game, file);
@@ -37,7 +26,6 @@ final class Installer {
                 Native.refused();
             }
         }, "install").start();
-        return true;
     }
 
     private static void hand(Activity game, File file) throws IOException {

@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="failed">Forger s’est arrêté à cause d’une erreur.</string>
-    <string name="allow">Autorisez Forger à installer ses propres mises à jour, puis revenez et touchez à nouveau le bouton.</string>
     <string name="menu">Menu</string>
     <string name="bag">Provisions</string>
     <string name="more">Plus</string>
@@ -20,4 +19,11 @@
     <string name="uncouple">Dételer</string>
     <string name="close">Fermer</string>
     <string name="write">Clavier</string>
+    <string name="costs">La version %1$s est disponible, environ %2$d Mo. La charger avec les données mobiles ? Sinon, elle viendra toute seule dès qu’il y aura du Wi-Fi.</string>
+    <string name="load">Charger</string>
+    <string name="later">Plus tard</string>
+    <string name="ready">La version %1$s est chargée et vérifiée. Vos mondes restent tels quels. Android vous posera encore une question.</string>
+    <string name="now">Installer</string>
+    <string name="allow">Android demande une fois votre accord pour que Forger installe ses propres mises à jour. Activez « Autoriser cette source » sur la page suivante, puis revenez.</string>
+    <string name="settings">Ouvrir les réglages</string>
 </resources>

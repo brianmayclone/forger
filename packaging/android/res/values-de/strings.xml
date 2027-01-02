@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="failed">Forger wurde wegen eines Fehlers beendet.</string>
-    <string name="allow">Erlaube Forger, seine eigenen Updates zu installieren. Geh dann zurück und tippe noch einmal auf den Knopf.</string>
     <string name="menu">Menü</string>
     <string name="bag">Vorräte</string>
     <string name="more">Mehr</string>
@@ -20,4 +19,11 @@
     <string name="uncouple">Abkuppeln</string>
     <string name="close">Schließen</string>
     <string name="write">Tastatur</string>
+    <string name="costs">Version %1$s ist da, etwa %2$d MB. Über mobile Daten laden? Sonst kommt sie von allein, sobald WLAN da ist.</string>
+    <string name="load">Jetzt laden</string>
+    <string name="later">Später</string>
+    <string name="ready">Version %1$s ist geladen und geprüft. Deine Welten bleiben, wie sie sind. Android fragt gleich noch einmal nach.</string>
+    <string name="now">Jetzt installieren</string>
+    <string name="allow">Android möchte einmal deine Erlaubnis, damit Forger seine eigenen Updates installieren darf. Schalte auf der nächsten Seite „Diesem Ursprung vertrauen“ ein und komm zurück.</string>
+    <string name="settings">Einstellungen öffnen</string>
 </resources>

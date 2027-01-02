@@ -54,7 +54,7 @@ jobs:
           cd packages
           mkdir -p site/download/v0.0.2
           mv forger-v0.0.2.apk site/download/v0.0.2/forger-android.apk
-          (cd site/download/v0.0.2 && sha256sum forger-android.apk > SHA256SUMS.txt && python3 ../../../../../tools/sign_update.py v0.0.2 update-android < "$RUNNER_TEMP/update.pem" && rm SHA256SUMS.txt)
+          (cd site/download/v0.0.2 && sha256sum forger-android.apk > SHA256SUMS.txt && python3 ../../../../tools/sign_update.py v0.0.2 update-android < "$RUNNER_TEMP/update.pem" && rm SHA256SUMS.txt)
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           for apk in forger-v0.0.1.apk site/download/v0.0.2/forger-android.apk; do
             "$tools/apksigner" verify --verbose --min-sdk-version 26 $apk

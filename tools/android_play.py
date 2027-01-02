@@ -321,7 +321,7 @@ def main():
         for name, args in SCENES.items():
             home = f"/data/user/0/{APP}/files"
             orders = f"{SECONDS}000 picture {home}/{name}.png\n"
-            adb("shell", f"run-as {APP} sh -c 'cat > files/orders; rm -f files/{name}.png'", data=orders.encode())
+            adb("shell", f"run-as {APP} sh -c 'mkdir -p files; cat > files/orders; rm -f files/{name}.png'", data=orders.encode())
             play.start(f"FORGER_ARGS={args}", f"FORGER_SCRIPT={home}/orders", "FORGER_ALL=1")
             play.until(f"the picture of {name}", lambda: f"saved {home}/{name}.png" in play.log(), SECONDS + 240)
             time.sleep(2)
@@ -346,6 +346,8 @@ def main():
             raise RuntimeError(f"other light than on a computer: {', '.join(bad)}")
 
     for work in [install, light, title, world, walk, away, killed, turned, water, visit, open_house, finest, update]:
+        if os.environ.get("STEPS") and work.__name__ not in os.environ["STEPS"].split():
+            continue
         play.step(work.__name__, work)
     (out / "forger.log").write_text(play.log())
     (out / "logcat.txt").write_text(adb("logcat", "-d", "-v", "time", check=False))

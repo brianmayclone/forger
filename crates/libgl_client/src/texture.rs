@@ -14,6 +14,15 @@ pub fn delete_textures(ids: &[u32]) {
     gl().delete_textures(ids.len() as i32, ids.as_ptr());
 }
 pub fn bind_texture(target: GLenum, id: u32) {
+    // TEMPORARY: what the card has of the materials.
+    #[cfg(target_os = "android")]
+    if target == GL_TEXTURE_2D_ARRAY && id == 0 && std::env::var_os("FORGER_TELL").is_some() {
+        thread_local!(static LEFT: Cell<i32> = const { Cell::new(60) });
+        if LEFT.replace(LEFT.get() - 1) > 0 {
+            let seen: Vec<_> = [(1, 0), (1, 3), (2, 0), (2, 2), (5, 0), (5, 1)].map(|(l, v)| astc::probe::colour(l, v)).into();
+            forger_platform::say!("array {}: {seen:?}", gl().number(0x8C1D));
+        }
+    }
     gl().bind_texture(target, id);
 }
 pub fn active_texture(unit: GLenum) {
@@ -89,6 +98,8 @@ fn reads_bc5() -> bool {
 /// to OpenGL 3.3 except for S3TC, which every desktop driver has.
 pub fn has_extension(name: &str) -> bool {
     match name {
+        #[cfg(target_os = "android")]
+        "GL_EXT_texture_array" => astc::probe::layers(),
         "GL_EXT_texture_array" | "GL_EXT_texture_compression_rgtc" | "GL_EXT_texture_compression_bptc" => true,
         // Not one of OpenGL: the game leaves out what takes a processor too
         // long. FORGER_RELIEF=on shows it all the same, for pictures of tests.
@@ -135,6 +146,16 @@ fn roomy() -> bool {
 pub fn tex_array_image(level: i32, format: GLenum, size: [i32; 3], data: Option<&[u8]>) {
     let Some(all) = bytes(size, format).filter(|n| data.is_none_or(|d| d.len() == *n)) else { return };
     let [w, h, layers] = size;
+    if cfg!(target_os = "android") && level == 0 {
+        // Errors of others would count as no room for this one.
+        let mut old = 0;
+        while old < 9 && gl().get_error() != 0 {
+            old += 1;
+        }
+        if old > 0 {
+            forger_platform::say!("{old} errors of OpenGL before the layers");
+        }
+    }
     // The largest ones only where there is room. The game asks for the smaller
     // ones after an error, as in browsers on phones.
     if cfg!(target_os = "android") && level == 0 && w >= 512 && (format == GL_COMPRESSED_RGBA_BPTC_UNORM_EXT && unpacks(format).is_some() || !roomy()) {

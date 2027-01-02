@@ -3,8 +3,8 @@
 
     tools/android_play.py PACKAGES OUTPUT-FOLDER
 
-PACKAGES has the package forger-v0.0.1.apk, the program forger-server of this
-computer and site/, a release 0.0.2 to update
+PACKAGES has the package forger-v0.0.1.apk, the programs forger and
+forger-server of this computer, data/ of the game and site/, a release 0.0.2 to update
 to, as .github/workflows/android.yml makes them. Every step leaves a picture.
 Ends with an error if a step fails, but goes on with the others.
 """
@@ -25,6 +25,9 @@ ADB = str(pathlib.Path(os.environ.get("ANDROID_HOME", "/opt/android")) / "platfo
 APP = "io.github.brianmayclone.forger"
 PORT = 8099
 WORLD, WRITES = 1, 4
+# Seconds after the start when both take their picture.
+SECONDS = 100
+SCENES = {"lake": "--showcase --hour=11 --weather=0", "village": "--showcase --land=9 --hour=11 --weather=0", "evening": "--showcase --hour=18 --weather=0"}
 # Menus of the game in its own points, see menu.rs.
 LEFT, LOGO, LINE, ENTRIES = 44, 119, 58, 5
 
@@ -312,7 +315,37 @@ def main():
         if not shell(f"run-as {APP} grep -rl Emulator files/.forger", check=False).strip():
             raise RuntimeError("the world did not survive the update")
 
-    for work in [install, title, world, walk, away, killed, turned, water, visit, open_house, finest, update]:
+    def light():
+        """The same places as on a computer, in the same light."""
+        bad = []
+        for name, args in SCENES.items():
+            home = f"/data/user/0/{APP}/files"
+            orders = f"{SECONDS}000 picture {home}/{name}.png\n"
+            adb("shell", f"run-as {APP} sh -c 'cat > files/orders; rm -f files/{name}.png'", data=orders.encode())
+            play.start(f"FORGER_ARGS={args}", f"FORGER_SCRIPT={home}/orders", "FORGER_ALL=1")
+            play.until(f"the picture of {name}", lambda: f"saved {home}/{name}.png" in play.log(), SECONDS + 240)
+            time.sleep(2)
+            picture = subprocess.run([ADB, "exec-out", f"run-as {APP} cat files/{name}.png"], stdout=subprocess.PIPE, timeout=120).stdout
+            (out / f"light-{name}-android.png").write_bytes(picture)
+            wide, high = struct.unpack(">II", picture[16:24])
+            home = pathlib.Path("computer-home").resolve()
+            shutil.rmtree(home, ignore_errors=True)
+            home.mkdir()
+            computer = (out / f"light-{name}-computer.png").resolve()
+            (home / "orders").write_text(f"{SECONDS}000 picture {computer}\n{SECONDS + 3}000 quit\n")
+            env = dict(os.environ, HOME=str(home), FORGER_SCRIPT=str(home / "orders"), FORGER_SIZE=f"{wide}x{high}", FORGER_DATA=str((packages / "data").resolve()))
+            program = (packages / "forger").resolve()
+            program.chmod(0o755)
+            with (out / f"light-{name}-computer.log").open("w") as file:
+                subprocess.run(["xvfb-run", "-a", "-s", f"-screen 0 {wide}x{high}x24", program, *args.split()], env=env, stdout=file, stderr=subprocess.STDOUT, timeout=600)
+            done = subprocess.run([sys.executable, pathlib.Path(__file__).with_name("same_light.py"), computer, out / f"light-{name}-android.png"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+            print(f"        {name}: {done.stdout.strip()}", flush=True)
+            if done.returncode:
+                bad.append(name)
+        if bad:
+            raise RuntimeError(f"other light than on a computer: {', '.join(bad)}")
+
+    for work in [install, light, title, world, walk, away, killed, turned, water, visit, open_house, finest, update]:
         play.step(work.__name__, work)
     (out / "forger.log").write_text(play.log())
     (out / "logcat.txt").write_text(adb("logcat", "-d", "-v", "time", check=False))

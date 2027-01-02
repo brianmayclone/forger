@@ -320,7 +320,8 @@ pub fn next_event() -> Option<Event> {
 
 /// Waits until the phone shall draw the next picture.
 pub fn next_picture() {
-    let asked = game::forger_pace();
+    // Pictures of tests want everything, however long it takes.
+    let asked = if std::env::var_os("FORGER_ALL").is_some() { 60 } else { game::forger_pace() };
     let screen = told().hertz as f64;
     with(|a| a.pace.screen = if screen > 20.0 { screen } else { 60.0 });
     let Some(left) = with(|a| a.pace.left(a.now(), a.situation, asked)) else { return };

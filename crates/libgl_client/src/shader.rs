@@ -42,9 +42,16 @@ fn translate(source: &str, vertex: bool) -> String {
     }
     let part = |c: char| c.is_ascii_alphanumeric() || c == '_';
     let mut rest = source;
+    let mut inputs = 0;
     while let Some(first) = rest.chars().next() {
         let split = rest.find(|c| part(c) != part(first)).unwrap_or(rest.len());
         let (now, next) = rest.split_at(split);
+        // Land, water, its shore and ice share the numbers of their corners.
+        // A driver may count in any order, Apple begins with the last.
+        if vertex && now == "attribute" {
+            out += &format!("layout(location = {inputs}) ");
+            inputs += 1;
+        }
         if part(first) { out += &word(now, vertex) } else { out += now }
         rest = next;
     }
@@ -151,7 +158,17 @@ mod tests {
     #[test]
     fn vertices_are_turned_over() {
         let out = translate("attribute vec3 aAt;\nvarying float vX;\nvoid main() { vX = aAt.x; }", true);
-        assert!(out.contains("in vec3 aAt;\ncentroid out float vX;\nvoid forgerMain() {"), "{out}");
+        assert!(out.contains("layout(location = 0) in vec3 aAt;\ncentroid out float vX;\nvoid forgerMain() {"), "{out}");
         assert!(out.ends_with("gl_Position.y = -gl_Position.y;\n}\n"));
+    }
+
+    #[test]
+    fn corners_have_the_same_numbers_everywhere() {
+        let land = translate("attribute vec3 aPosition;\nattribute vec2 aTexCoord;\nattribute float aLight;\n", true);
+        let water = translate("attribute vec3 aPosition;\nattribute vec2 aTexCoord;\n", true);
+        for out in [&land, &water] {
+            assert!(out.contains("layout(location = 0) in vec3 aPosition;\nlayout(location = 1) in vec2 aTexCoord;"), "{out}");
+        }
+        assert!(land.contains("layout(location = 2) in float aLight;"), "{land}");
     }
 }

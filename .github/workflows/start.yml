@@ -60,7 +60,7 @@ jobs:
         run: |
           hdiutil attach -quiet -mountpoint /tmp/forger *.dmg
           cp -R /tmp/forger/Forger.app .
-          python3 tools/play_package.py Forger.app/Contents/MacOS/forger pictures title
+          python3 tools/play_package.py Forger.app/Contents/MacOS/forger pictures title water
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: pictures, path: 'pictures/*.*', retention-days: 7 }

@@ -1,0 +1,10 @@
+{
+ "worlds": [
+  {
+   "id": "pond",
+   "name": "Pond",
+   "seed": 164,
+   "land": 0
+  }
+ ]
+}

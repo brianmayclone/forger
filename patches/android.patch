@@ -25,10 +25,10 @@ index 438008e855..8475c87a12 100644
      /// Whether a field for text has the focus.
      pub fn writes(&self) -> bool {
 diff --git a/apps/forger/src/menu/settings.rs b/apps/forger/src/menu/settings.rs
-index e18c6a29ff..e639b645a0 100644
+index fd539dd75c..0acdf14449 100644
 --- a/apps/forger/src/menu/settings.rs
 +++ b/apps/forger/src/menu/settings.rs
-@@ -121,9 +121,11 @@ pub(super) fn draw(m: &mut Menu, v: &mut View, s: &GameState) -> Option<Action>
+@@ -125,9 +125,11 @@ pub(super) fn draw(m: &mut Menu, v: &mut View, s: &GameState) -> Option<Action>
          changed |= v.slider(x, next(), w, t(crate::touch::say("Mouse speed")), &mut c.mouse_speed);
          if crate::touch::on() {
              changed |= v.switch(x, next(), w, t("Adapt to this phone"), &mut c.sparing);
@@ -112,10 +112,10 @@ index d0a579a9db..936fe69f62 100644
          let mut block_program = 0;
          let mut traces = false;
 diff --git a/apps/forger/src/settings.rs b/apps/forger/src/settings.rs
-index 5347621fe1..8cb80a11ce 100644
+index 856f527ae2..76bb8bf3e1 100644
 --- a/apps/forger/src/settings.rs
 +++ b/apps/forger/src/settings.rs
-@@ -260,7 +260,7 @@ const FORGER_SETTINGS_DEFAULTS: &[libconf_schema::DefaultEntry<'static>] = &[
+@@ -262,7 +262,7 @@ const FORGER_SETTINGS_DEFAULTS: &[libconf_schema::DefaultEntry<'static>] = &[
      default_int("config/speech_volume", 90),
      default_bool("config/show_fps", false),
      default_bool("config/sparing", true),
@@ -124,7 +124,7 @@ index 5347621fe1..8cb80a11ce 100644
      default_string("config/window", "window"),
      default_string("config/screen", ""),
      default_string("config/resolution", "monitor"),
-@@ -355,7 +355,7 @@ impl GameSettings {
+@@ -358,7 +358,7 @@ impl GameSettings {
              window: Wish { shape: Wish::named(&text("config/window")), screen: text("config/screen"), mode: crate::display::read(&text("config/resolution")) },
              menu_size: schema().read_i64("config/menu_size").map_or(0, |n| n.clamp(0, 4) as u32),
              most: schema().read_i64("config/most_pictures").and_then(|n| LIMITS.into_iter().find(|l| *l as i64 == n)).unwrap_or(60),
@@ -132,7 +132,7 @@ index 5347621fe1..8cb80a11ce 100644
 +            pace: schema().read_i64("config/pace").unwrap_or(30).clamp(30, 120) as u32,
              tasks: schema().read_bool("config/tasks").unwrap_or(true),
              hints: schema().read_bool("config/hints").unwrap_or(true),
-             updates: schema().read_bool("config/updates").unwrap_or(true),
+             auto_step: schema().read_bool("config/auto_step").unwrap_or(true),
 diff --git a/apps/forger/src/touch.rs b/apps/forger/src/touch.rs
 index 9765fee0a7..05bd597f3d 100644
 --- a/apps/forger/src/touch.rs
@@ -215,7 +215,7 @@ index 313ca06d2a..64863f989c 100644
      (0..HOTBAR_SLOTS).find(|n| {
          let s = slot(w, h, *n);
 diff --git a/sysroot/System/translations/de.json b/sysroot/System/translations/de.json
-index 373cfc7e0d..58fe2b0725 100644
+index e11920376a..0da11b68ca 100644
 --- a/sysroot/System/translations/de.json
 +++ b/sysroot/System/translations/de.json
 @@ -5193,6 +5193,7 @@
@@ -227,7 +227,7 @@ index 373cfc7e0d..58fe2b0725 100644
    "Automatic updates": "Automatisch aktualisieren",
    "Made by the anyOS contributors. Free software with the MIT license.": "Gemacht von den Mitwirkenden an anyOS. Freie Software unter der MIT-Lizenz.",
 diff --git a/sysroot/System/translations/es.json b/sysroot/System/translations/es.json
-index 2866cee741..8fb1284df1 100644
+index 12020f4f39..6776b5da4b 100644
 --- a/sysroot/System/translations/es.json
 +++ b/sysroot/System/translations/es.json
 @@ -5210,6 +5210,7 @@
@@ -239,10 +239,10 @@ index 2866cee741..8fb1284df1 100644
    "Automatic updates": "Actualizaciones automáticas",
    "Made by the anyOS contributors. Free software with the MIT license.": "Creado por los colaboradores de anyOS. Software libre con licencia MIT.",
 diff --git a/sysroot/System/translations/fr.json b/sysroot/System/translations/fr.json
-index ff84ae05fc..07664a6c1c 100644
+index 14240bad33..346a1e2403 100644
 --- a/sysroot/System/translations/fr.json
 +++ b/sysroot/System/translations/fr.json
-@@ -3719,6 +3719,7 @@
+@@ -3722,6 +3722,7 @@
    "Update files are in use.": "Les fichiers sont en cours d’utilisation.",
    "The update could not start.": "La mise à jour n’a pas pu démarrer.",
    "Update unavailable for this system.": "Mise à jour indisponible pour ce système.",
@@ -251,10 +251,10 @@ index ff84ae05fc..07664a6c1c 100644
    "Automatic updates": "Mises à jour automatiques",
    "Made by the anyOS contributors. Free software with the MIT license.": "Créé par les contributeurs d’anyOS. Logiciel libre sous licence MIT.",
 diff --git a/sysroot/System/translations/it.json b/sysroot/System/translations/it.json
-index 1cf62da5dd..c4cf562287 100644
+index 5ca29012eb..ea8059f571 100644
 --- a/sysroot/System/translations/it.json
 +++ b/sysroot/System/translations/it.json
-@@ -3720,6 +3720,7 @@
+@@ -3723,6 +3723,7 @@
    "Update files are in use.": "I file sono ancora in uso.",
    "The update could not start.": "Impossibile avviare l’aggiornamento.",
    "Update unavailable for this system.": "Nessun aggiornamento per questo sistema.",
@@ -263,7 +263,7 @@ index 1cf62da5dd..c4cf562287 100644
    "Automatic updates": "Aggiornamenti automatici",
    "Made by the anyOS contributors. Free software with the MIT license.": "Creato dai collaboratori di anyOS. Software libero con licenza MIT.",
 diff --git a/sysroot/System/translations/pl.json b/sysroot/System/translations/pl.json
-index 21a9e758ec..a6392d636a 100644
+index 3af5aa231e..30e0b99ada 100644
 --- a/sysroot/System/translations/pl.json
 +++ b/sysroot/System/translations/pl.json
 @@ -5210,6 +5210,7 @@

@@ -9,7 +9,6 @@ on:
     inputs:
       anyos:
         description: Commit of anyOS
-        default: main
 
 permissions:
   contents: read
@@ -21,7 +20,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: 0
-  ANYOS_COMMIT: ${{ inputs.anyos || 'main' }}
+  # The patch belongs to this one.
+  ANYOS_COMMIT: ${{ inputs.anyos || '58e7d235e2d0731c5bc946c3e7347556e9db0f5f' }}
 
 jobs:
   package:

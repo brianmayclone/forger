@@ -33,6 +33,9 @@ buttons for it, with the same measures as `web/touch.js` in browsers.
   can switch "less detail if it is slow" off. As many pictures per second as
   chosen, up to 120 where the screen can show them. A hot phone gets less detail
   first, then 30 pictures per second.
+- **Materials:** the same files as everywhere. Their blocks of BC7 become ASTC
+  while they load, see `libgl_client/src/astc.rs`. Devices with 5 GB of memory or
+  more get them in full size, others in half of it.
 - **With others:** as on computers. The world of a phone is only open while the
   game is in sight. Who visits one and comes back from elsewhere, or from Wi-Fi to
   the mobile network, calls again by itself.

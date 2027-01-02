@@ -4,7 +4,8 @@
 const SHARES: [u32; 16] = [0, 4, 9, 13, 17, 21, 26, 30, 34, 38, 43, 47, 51, 55, 60, 64];
 const BYTES: usize = 16;
 
-fn block(bytes: &[u8]) -> [[u8; 4]; 16] {
+/// The two ends of a block in mode 6 and where each point lies between them.
+pub fn line(bytes: &[u8]) -> Option<([[u8; 4]; 2], [u8; 16])> {
     let mut bits = u128::from_le_bytes(bytes.try_into().unwrap());
     let mut take = |n: u32| {
         let v = bits as u32 & ((1 << n) - 1);
@@ -12,9 +13,9 @@ fn block(bytes: &[u8]) -> [[u8; 4]; 16] {
         v
     };
     if take(7) != 1 << 6 {
-        return [[255, 0, 255, 255]; 16];
+        return None;
     }
-    let mut ends = [[0; 4]; 2];
+    let mut ends = [[0u32; 4]; 2];
     for channel in 0..4 {
         for end in &mut ends {
             end[channel] = take(7) << 1;
@@ -24,9 +25,16 @@ fn block(bytes: &[u8]) -> [[u8; 4]; 16] {
         let low = take(1);
         end.iter_mut().for_each(|v| *v |= low);
     }
-    std::array::from_fn(|i| {
-        // The highest bit of the first point is always zero and left out.
-        let share = SHARES[take(if i == 0 { 3 } else { 4 }) as usize];
+    // The highest bit of the first point is always zero and left out.
+    let shares = std::array::from_fn(|i| take(if i == 0 { 3 } else { 4 }) as u8);
+    Some((ends.map(|e| e.map(|v| v as u8)), shares))
+}
+
+fn block(bytes: &[u8]) -> [[u8; 4]; 16] {
+    let Some((ends, shares)) = line(bytes) else { return [[255, 0, 255, 255]; 16] };
+    let ends = ends.map(|e| e.map(u32::from));
+    shares.map(|share| {
+        let share = SHARES[share as usize];
         std::array::from_fn(|c| (((64 - share) * ends[0][c] + share * ends[1][c] + 32) >> 6) as u8)
     })
 }

@@ -1,7 +1,7 @@
 use std::cell::Cell;
 use std::ptr::null;
 
-use crate::{blocks, constants::*, gl};
+use crate::{astc, blocks, constants::*, gl};
 use forger_platform::gl::ES;
 
 const DEPTH_COMPONENT24: i32 = 0x81A6;
@@ -65,6 +65,22 @@ fn reads_bc7() -> bool {
     })
 }
 
+/// Phones and tablets read ASTC, which is as small as BC7.
+fn reads_astc() -> bool {
+    thread_local!(static KNOWN: bool = ES && !reads_bc7() && std::env::var_os("FORGER_NO_ASTC").is_none() && gl().has_extension("GL_KHR_texture_compression_astc_ldr"));
+    KNOWN.with(|k| *k)
+}
+
+/// What the driver gets for a format that it does not read, block by block.
+fn exchanged(format: GLenum, data: Option<&[u8]>) -> (GLenum, Option<std::borrow::Cow<'_, [u8]>>) {
+    const ASTC_4X4: GLenum = 0x93B0;
+    if format == GL_COMPRESSED_RGBA_BPTC_UNORM_EXT && !reads_bc7() {
+        (ASTC_4X4, data.map(|d| astc::from_bc7(d).into()))
+    } else {
+        (format, data.map(|d| d.into()))
+    }
+}
+
 /// Every OpenGL reads BC5, OpenGL ES says whether it does.
 fn reads_bc5() -> bool {
     !ES || gl().has_extension("GL_EXT_texture_compression_rgtc")
@@ -103,19 +119,26 @@ type Unpack = fn(&[u8], usize, usize) -> Vec<u8>;
 /// How to unpack a format that the driver does not read, and what comes out.
 fn unpacks(format: GLenum) -> Option<(Unpack, i32, GLenum)> {
     match format {
-        GL_COMPRESSED_RGBA_BPTC_UNORM_EXT if !reads_bc7() => Some((blocks::unpack, forger_platform::gl::RGBA8 as i32, GL_RGBA)),
+        GL_COMPRESSED_RGBA_BPTC_UNORM_EXT if !reads_bc7() && !reads_astc() => Some((blocks::unpack, forger_platform::gl::RGBA8 as i32, GL_RGBA)),
         GL_COMPRESSED_RED_GREEN_RGTC2_EXT if !reads_bc5() => Some((blocks::unpack_slopes, RG8, RG)),
         _ => None,
     }
+}
+
+/// Whether this device has 5 GB of memory or more.
+fn roomy() -> bool {
+    let text = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+    let all = text.lines().find_map(|l| l.strip_prefix("MemTotal:")?.split_whitespace().next()?.parse::<u64>().ok());
+    all.is_some_and(|kb| kb > 5_000_000)
 }
 
 /// A level of the bound array, layer after layer. Without data it is empty.
 pub fn tex_array_image(level: i32, format: GLenum, size: [i32; 3], data: Option<&[u8]>) {
     let Some(all) = bytes(size, format).filter(|n| data.is_none_or(|d| d.len() == *n)) else { return };
     let [w, h, layers] = size;
-    // Unpacked they take four times the memory. The game asks for the smaller
+    // The largest ones only where there is room. The game asks for the smaller
     // ones after an error, as in browsers on phones.
-    if cfg!(target_os = "android") && level == 0 && w >= 512 && unpacks(format).is_some() {
+    if cfg!(target_os = "android") && level == 0 && w >= 512 && (format == GL_COMPRESSED_RGBA_BPTC_UNORM_EXT && unpacks(format).is_some() || !roomy()) {
         crate::state::REFUSED.set(true);
         return;
     }
@@ -128,7 +151,8 @@ pub fn tex_array_image(level: i32, format: GLenum, size: [i32; 3], data: Option<
     } else if let Some((unpack, internal, format)) = unpacks(format) {
         plain(data.map(|d| unpack(d, w as usize, h as usize)).as_deref(), internal, format);
     } else {
-        let data = data.map_or(null(), |d| d.as_ptr());
+        let (format, data) = exchanged(format, data);
+        let data = data.as_deref().map_or(null(), |d| d.as_ptr());
         gl().compressed_tex_image_3d(GL_TEXTURE_2D_ARRAY, level, format, w, h, layers, 0, all as i32, data.cast());
     }
 }
@@ -146,7 +170,7 @@ pub fn tex_array_sub_image(level: i32, [x, y, layer]: [i32; 3], size: [i32; 3], 
         plain(data, format);
     } else if let Some((unpack, _, format)) = unpacks(format) {
         plain(&unpack(data, w as usize, h as usize), format);
-    } else {
+    } else if let (format, Some(data)) = exchanged(format, Some(data)) {
         gl().compressed_tex_sub_image_3d(GL_TEXTURE_2D_ARRAY, level, x, y, layer, w, h, layers, format, data.len() as i32, data.as_ptr().cast());
     }
 }

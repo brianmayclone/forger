@@ -9,6 +9,7 @@
 #[cfg(test)]
 extern crate alloc;
 
+mod astc;
 mod blocks;
 mod constants;
 mod draw;

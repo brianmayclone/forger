@@ -15,6 +15,8 @@ const WATCH: f64 = 3000.0;
 const SETTLE: f64 = 4000.0;
 /// Milliseconds without trouble before more detail is tried, and the most.
 const TRY: f64 = 15_000.0;
+/// The same at the very first start, which finds out what this phone can do.
+const MEASURE: f64 = 3000.0;
 const LONGEST: f64 = 600_000.0;
 
 const WORLD: u32 = 1;
@@ -24,6 +26,10 @@ const BUSY: u32 = 0b1110;
 
 pub struct Pace {
     pub level: u32,
+    /// Pictures per second of the screen.
+    pub screen: f64,
+    /// How hot Android calls the phone, from 0 to 6.
+    pub heat: u32,
     last: f64,
     before: f64,
     touched: f64,
@@ -37,8 +43,9 @@ pub struct Pace {
 
 impl Pace {
     pub fn new(kept: Option<u32>, now: f64) -> Self {
-        let level = kept.filter(|l| *l < LEVELS).unwrap_or(FIRST);
-        Self { level, last: now - 1e6, before: now - 1e6, touched: now, wait: TRY, raised: now - 1e9, good: None, until: now + SETTLE, spent: 0.0, pictures: 0.0 }
+        let kept = kept.filter(|l| *l < LEVELS);
+        let (level, wait) = kept.map_or((FIRST, MEASURE), |l| (l, TRY));
+        Self { level, screen: 60.0, heat: 0, last: now - 1e6, before: now - 1e6, touched: now, wait, raised: now - 1e9, good: None, until: now + SETTLE, spent: 0.0, pictures: 0.0 }
     }
 
     fn settle(&mut self, until: f64) {
@@ -65,13 +72,20 @@ impl Pace {
     }
 
     fn limit(&self, now: f64, situation: u32, asked: u32) -> f64 {
-        let most = Self::most(asked);
+        let most = self.most(asked);
         let calm = if !Self::plays(situation) { CALM } else if self.sleeps(now, situation) { ASLEEP } else { most };
         most.min(calm)
     }
 
-    fn most(asked: u32) -> f64 {
-        if asked & 255 == 0 { 60.0 } else { (asked & 255) as f64 }
+    fn most(&self, asked: u32) -> f64 {
+        let most = if asked & 255 == 0 { self.screen } else { ((asked & 255) as f64).min(self.screen) };
+        // Android slows a hot phone down soon, and then it would stutter.
+        if self.heat >= 3 { most.min(30.0) } else { most }
+    }
+
+    /// Less detail the hotter it gets, from "moderate" on.
+    fn best(&self) -> u32 {
+        LEVELS - 1 - self.heat.saturating_sub(1).min(3)
     }
 
     /// A picture begins. True if there is another level of detail from now on.
@@ -87,7 +101,11 @@ impl Pace {
         } else if !Self::plays(situation) || self.sleeps(now, situation) || gap > 1000.0 {
             self.settle(now + SETTLE);
         } else if now > self.until {
-            self.watch(now, gap, Self::most(asked));
+            self.watch(now, gap, self.most(asked));
+        }
+        if asked >= 256 && self.level > self.best() {
+            self.change(self.best() as i32, now);
+            self.good = Some(now);
         }
         self.level != old
     }
@@ -104,13 +122,14 @@ impl Pace {
         if part < 0.85 {
             // More was too much, so the next try comes later.
             if now - self.raised < 2.0 * TRY {
-                self.wait = LONGEST.min(self.wait * 2.0);
+                self.wait = LONGEST.min(self.wait.max(TRY) * 2.0);
             }
             self.good = Some(now);
+            self.wait = self.wait.max(TRY);
             self.change(self.level as i32 - if part < 0.5 { 2 } else { 1 }, now);
         } else if part < 0.94 {
             self.good = Some(now);
-        } else if now - good >= self.wait && self.level < LEVELS - 1 {
+        } else if now - good >= self.wait && self.level < self.best() {
             (self.good, self.raised) = (Some(now), now);
             self.change(self.level as i32 + 1, now);
         }
@@ -156,6 +175,17 @@ mod tests {
         assert!(play([5.0; 6], 0, 256 + 60, 20.0).1 < 21.0);
         // Without permission to leave things out everything stays.
         assert_eq!(play([90.0; 6], WORLD, 30, 60.0).0, 5);
+    }
+
+    #[test]
+    fn heat_takes_detail_and_gives_it_back() {
+        let mut pace = Pace::new(Some(5), 0.0);
+        (pace.screen, pace.heat) = (120.0, 3);
+        assert_eq!(pace.most(256), 30.0);
+        pace.begin(0.0, WORLD, 256);
+        assert_eq!(pace.level, 3);
+        pace.heat = 0;
+        assert_eq!((pace.most(256), pace.most(256 + 60), pace.best()), (120.0, 60.0, 5));
     }
 
     #[test]

@@ -78,6 +78,9 @@ pub fn has_extension(name: &str) -> bool {
         // Not one of OpenGL: the game leaves out what takes a processor too
         // long. FORGER_RELIEF=on shows it all the same, for pictures of tests.
         "FORGER_drawn_by_processor" => crate::shadow::by_processor() && std::env::var_os("FORGER_RELIEF").is_none(),
+        // Neither: whether a phone is strong enough for the finest pictures.
+        #[cfg(target_os = "android")]
+        "FORGER_mighty" => forger_platform::window::mighty(),
         _ => gl().has_extension(name),
     }
 }

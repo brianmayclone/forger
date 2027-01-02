@@ -1,3 +1,0 @@
-# The public key of the updates for Android, made with
-# tools/new_android_keys.sh. Without a key here the game does not look for any.
-018ad79952f2839c9693ec016b376c510c9022357b61321b58595a601ad23831

@@ -123,6 +123,33 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  # Signed by its maker on another computer, see docs/android.md. So this one
+  # does not hold up the others and is no part of the release yet.
+  android:
+    needs: linux-windows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target/*/release/.fingerprint
+            target/*/release/build
+            target/*/release/deps
+          key: android-release-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - uses: actions/download-artifact@v8
+        with: { name: shared }
+      - run: tar xzf shared.tar.gz
+      - run: python3 tools/fetch_music.py
+        env:
+          FORGER_MUSIC_KEY: ${{ secrets.FORGER_MUSIC_KEY }}
+      - run: rustup target add aarch64-linux-android
+      - run: python3 tools/android.py arm64-v8a
+      - uses: actions/upload-artifact@v7
+        with: { name: android-unsigned, path: dist/forger-android-unsigned.apk, compression-level: 0, retention-days: 14 }
+
   release:
     needs: [linux-windows, macos]
     runs-on: ubuntu-24.04

@@ -43,6 +43,7 @@ does that at the start.
 | `stop` | Ctrl+C, signals and the end of the session, for servers |
 | `role` | whether this is the game or the server |
 | `service` | the server as a service of Windows |
+| `android` | the app for Android, see [android.md](android.md) |
 | `bare` | stands in for window and sound in the server |
 | `script`, `picture` | input from a file and pictures, for tests |
 

@@ -1,0 +1,2 @@
+# SHA-256 of the certificate of the package, see docs/android.md
+ecb845477e21829d6951ac883a65ca3d7696b9536bcd639172f0be005552acb9

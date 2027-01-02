@@ -78,15 +78,17 @@ index daedc86f42..3b6640bea4 100644
              let key = hash(own as i32, j, 510);
              let outward = [dx, 0.65, dz];
 diff --git a/apps/forger/src/render/start.rs b/apps/forger/src/render/start.rs
-index d0a579a9db..432dca8b73 100644
+index d0a579a9db..936fe69f62 100644
 --- a/apps/forger/src/render/start.rs
 +++ b/apps/forger/src/render/start.rs
-@@ -21,7 +21,7 @@ impl Renderer {
+@@ -21,7 +21,9 @@ impl Renderer {
          // -- Block shader program --
          let for_driver = gl::get_hw_backend();
          // Whoever draws with a processor, in a browser or in anyOS has enough to do.
 -        let mighty = reader.pictures == Pictures::Layers && !cfg!(any(target_os = "none", target_arch = "wasm32")) && !gl::has_extension("FORGER_drawn_by_processor");
-+        let mighty = reader.pictures == Pictures::Layers && !cfg!(any(target_os = "none", target_os = "android", target_arch = "wasm32")) && !gl::has_extension("FORGER_drawn_by_processor");
++        // Phones have to prove that they are strong.
++        let weak = cfg!(any(target_os = "none", target_arch = "wasm32")) || cfg!(target_os = "android") && !gl::has_extension("FORGER_mighty");
++        let mighty = reader.pictures == Pictures::Layers && !weak && !gl::has_extension("FORGER_drawn_by_processor");
          let mut post = post::Post::new(mighty);
          let mut block_program = 0;
          let mut traces = false;

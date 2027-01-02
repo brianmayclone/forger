@@ -5,7 +5,7 @@ final class Native {
     // The numbers of `event`, as in web/events.js.
     static final int KEY_UP = 0, KEY_DOWN = 1, RELEASE = 2, PRESS = 3, PLACE = 4, WAY = 5, WHEEL = 6, BLUR = 7, CLOSE = 9;
     /** A short touch with the button to press if nothing lies there, rows of the supplies, and whether fingers play. */
-    static final int TAP = 20, SCROLL = 22, FINGERS = 30;
+    static final int TAP = 20, SCROLL = 22, HEAT = 23, FINGERS = 30;
     // What is on the picture, as in apps/forger/src/touch/situation.rs.
     static final int WORLD = 1, BAG = 2, WRITES = 4, READS = 8, SEAT = 16, ENGINE = 32, MAY_FLY = 64, DIARY = 128, ONLINE = 256, CAPTURED = 512, TALKS = 1024, FILM = 8192;
     // As in crates/platform/src/input.rs.

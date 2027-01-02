@@ -1,0 +1,35 @@
+name: android-list
+
+# The last step for the package of Android, which its maker has signed and
+# added to a release that is not the latest yet: signs the list of its sum, so
+# that installed games take it. See docs/android.md.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  list:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: |
+          mkdir files && cd files
+          gh release download "$TAG" -p forger-android.apk
+          # Only a package of the maker, whose certificate is known.
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" verify --print-certs --min-sdk-version 26 forger-android.apk | grep -qi "SHA-256 digest: $(grep -v '^#' ../packaging/android/certificate.txt)"
+          sha256sum forger-android.apk > SHA256SUMS.txt
+          printf '%s\n' "$UPDATE_KEY" | python3 ../tools/sign_update.py "$TAG" update-android
+          gh release upload "$TAG" update-android.txt update-android.sig
+        env:
+          UPDATE_KEY: ${{ secrets.FORGER_UPDATE_KEY }}

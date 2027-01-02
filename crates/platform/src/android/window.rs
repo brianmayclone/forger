@@ -196,16 +196,43 @@ impl App {
 }
 
 const LEVEL: &str = "detail";
+/// Whether the finest way of drawing fits this phone. It takes other programs
+/// for the graphics card, so it is chosen at the start: once a start before
+/// has reached every detail, until it turns out to be too much.
+const MIGHTY: &str = "finest";
+static FINEST: AtomicU32 = AtomicU32::new(0);
 
-fn level_file() -> Option<std::path::PathBuf> {
-    Some(crate::paths::own()?.join(LEVEL))
+fn keep(name: &str, text: &str) {
+    if let Some(folder) = crate::paths::own() {
+        let _ = std::fs::write(folder.join(name), text);
+    }
 }
+
+fn kept(name: &str) -> Option<String> {
+    std::fs::read_to_string(crate::paths::own()?.join(name)).ok()
+}
+
+/// For the game, see `has_extension`.
+pub fn mighty() -> bool {
+    FINEST.load(Relaxed) != 0
+}
+
+/// A phone that reaches everything gets more at the next start.
+fn learn(level: u32) {
+    if mighty() && level < 4 {
+        keep(MIGHTY, "no");
+    } else if level >= 5 && kept(MIGHTY).is_none() {
+        keep(MIGHTY, "yes");
+    }
+}
+
 
 /// The surface is there already or comes soon, and has its own size.
 pub fn open(_title: &str, _width: u32, _height: u32) -> Result<(), String> {
     let context = Context::open()?;
-    let kept = level_file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|t| t.trim().parse().ok());
-    let pace = Pace::new(kept, 0.0);
+    let asked = std::env::var("FORGER_FINEST").ok().or_else(|| kept(MIGHTY));
+    FINEST.store((asked.as_deref() == Some("yes")) as u32, Relaxed);
+    let pace = Pace::new(kept(LEVEL).and_then(|t| t.trim().parse().ok()), 0.0);
     game::forger_touch(1);
     let app = App {
         context, events: VecDeque::new(), mouse: (0, 0), held: 0, captured: false, fingers: true, script: Script::load(), shot: None,
@@ -271,6 +298,10 @@ pub fn pump(wait: Duration) {
                 }
             }
             22 => game::forger_scroll(a),
+            23 => {
+                crate::say!("heat {a}");
+                with(|app| app.pace.heat = a as u32);
+            }
             30 => {
                 with(|app| app.fingers = a != 0);
                 game::forger_touch(a as u32);
@@ -290,6 +321,8 @@ pub fn next_event() -> Option<Event> {
 /// Waits until the phone shall draw the next picture.
 pub fn next_picture() {
     let asked = game::forger_pace();
+    let screen = told().hertz as f64;
+    with(|a| a.pace.screen = if screen > 20.0 { screen } else { 60.0 });
     let Some(left) = with(|a| a.pace.left(a.now(), a.situation, asked)) else { return };
     // The screen takes part of the time, the rest is not worth a nap.
     if left > 2.0 {
@@ -301,8 +334,9 @@ pub fn next_picture() {
     if let Some(level) = level {
         crate::say!("detail {level}");
         game::forger_detail(level);
-        if let Some(file) = level_file() {
-            let _ = std::fs::write(file, level.to_string());
+        keep(LEVEL, &level.to_string());
+        if asked >= 256 {
+            learn(level);
         }
     }
 }

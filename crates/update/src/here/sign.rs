@@ -7,8 +7,6 @@ use ed25519_compact::{PublicKey, Signature};
 /// 64 hexadecimal digits. Without a key there are no updates.
 const KEY: &str = match option_env!("FORGER_UPDATE_KEY") {
     Some(key) => key,
-    // The package for Android is signed elsewhere, see docs/android.md.
-    None if cfg!(target_os = "android") => include_str!("../../../../packaging/android/update-key.txt"),
     None => include_str!("../../../../packaging/update-key.txt"),
 };
 

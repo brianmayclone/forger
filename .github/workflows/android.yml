@@ -43,10 +43,9 @@ jobs:
       - name: Packages with keys that are made for this test
         run: |
           export FORGER_ANDROID_KEYS="$RUNNER_TEMP/keys"
-          cp packaging/android/update-key.txt "$RUNNER_TEMP/real.txt"
           tools/new_android_keys.sh
-          export FORGER_UPDATE_KEY=$(grep -v '^#' packaging/android/update-key.txt)
-          cp "$RUNNER_TEMP/real.txt" packaging/android/update-key.txt
+          openssl genpkey -algorithm ed25519 -out "$RUNNER_TEMP/update.pem"
+          export FORGER_UPDATE_KEY=$(openssl pkey -in "$RUNNER_TEMP/update.pem" -pubout -outform DER | tail -c 32 | od -An -tx1 | tr -d ' \n')
           mkdir -p packages
           for tag in v0.0.1 v0.0.2; do
             FORGER_TAG=$tag python3 tools/android.py --test x86_64
@@ -55,7 +54,7 @@ jobs:
           cd packages
           mkdir -p site/download/v0.0.2
           mv forger-v0.0.2.apk site/download/v0.0.2/forger-android.apk
-          (cd site/download/v0.0.2 && sha256sum forger-android.apk > SHA256SUMS.txt && python3 ../../../../tools/sign_update.py --android v0.0.2 && rm SHA256SUMS.txt)
+          (cd site/download/v0.0.2 && sha256sum forger-android.apk > SHA256SUMS.txt && python3 ../../../../../tools/sign_update.py v0.0.2 update-android < "$RUNNER_TEMP/update.pem" && rm SHA256SUMS.txt)
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           for apk in forger-v0.0.1.apk site/download/v0.0.2/forger-android.apk; do
             "$tools/apksigner" verify --verbose --min-sdk-version 26 $apk

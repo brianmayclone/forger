@@ -10,9 +10,12 @@ import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.graphics.Insets;
 import android.os.Build;
+import android.net.wifi.WifiManager;
 import android.os.Bundle;
+import android.os.PowerManager;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
@@ -31,6 +34,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
     private SurfaceView picture;
     private Touch touch;
     private Hands hands;
+    private WifiManager.MulticastLock air;
     private static boolean started;
 
     @Override
@@ -66,6 +70,13 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
         setContentView(root);
         whole();
         Native.start(this, getPackageCodePath(), variables());
+        if (Build.VERSION.SDK_INT >= 29) {
+            ((PowerManager) getSystemService(Context.POWER_SERVICE)).addThermalStatusListener(heat -> Native.event(Native.HEAT, heat));
+        }
+        // Android hides questions of others in the home network otherwise, and
+        // nobody would find a world that is open here.
+        air = ((WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE)).createMulticastLock("forger");
+        air.setReferenceCounted(false);
     }
 
     private String variables() {
@@ -112,7 +123,9 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
     @Override
     protected void onResume() {
         super.onResume();
-        if (touch != null) Native.resume();
+        if (touch == null) return;
+        air.acquire();
+        Native.resume();
     }
 
     @Override
@@ -121,6 +134,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
             touch.letGo();
             hands.letGo();
             Native.pause();
+            air.release();
         }
         super.onPause();
     }
@@ -137,6 +151,8 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
     @Override
     public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
         measure(width, height);
+        // A screen that can do more shall do it.
+        if (Build.VERSION.SDK_INT >= 30) holder.getSurface().setFrameRate(fastest(), Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
         Native.surface(holder.getSurface());
     }
 
@@ -145,10 +161,16 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
         Native.surface(null);
     }
 
+    private float fastest() {
+        float best = 60;
+        if (picture.getDisplay() != null) for (float rate : picture.getDisplay().getSupportedRefreshRates()) best = Math.max(best, rate);
+        return Math.min(best, 120);
+    }
+
     private void measure(int width, int height) {
         if (width <= 0 || height <= 0) return;
         android.view.Display display = picture.getDisplay();
-        Native.size(width, height, getResources().getDisplayMetrics().density, display == null ? 60 : display.getRefreshRate());
+        Native.size(width, height, getResources().getDisplayMetrics().density, display == null ? 60 : Build.VERSION.SDK_INT >= 30 ? fastest() : display.getRefreshRate());
     }
 
     @Override

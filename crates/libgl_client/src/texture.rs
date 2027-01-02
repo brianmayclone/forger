@@ -67,15 +67,14 @@ fn reads_bc7() -> bool {
 
 /// Phones and tablets read ASTC, which is as small as BC7.
 fn reads_astc() -> bool {
-    thread_local!(static KNOWN: bool = ES && !reads_bc7() && std::env::var_os("FORGER_NO_ASTC").is_none() && gl().has_extension("GL_KHR_texture_compression_astc_ldr"));
+    thread_local!(static KNOWN: bool = ES && !reads_bc7() && std::env::var_os("FORGER_NO_ASTC").is_none() && gl().has_extension("GL_KHR_texture_compression_astc_ldr") && astc::probe::shows());
     KNOWN.with(|k| *k)
 }
 
 /// What the driver gets for a format that it does not read, block by block.
 fn exchanged(format: GLenum, data: Option<&[u8]>) -> (GLenum, Option<std::borrow::Cow<'_, [u8]>>) {
-    const ASTC_4X4: GLenum = 0x93B0;
     if format == GL_COMPRESSED_RGBA_BPTC_UNORM_EXT && !reads_bc7() {
-        (ASTC_4X4, data.map(|d| astc::from_bc7(d).into()))
+        (astc::KIND, data.map(|d| astc::from_bc7(d).into()))
     } else {
         (format, data.map(|d| d.into()))
     }

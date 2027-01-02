@@ -1,5 +1,5 @@
 diff --git a/apps/forger/src/main.rs b/apps/forger/src/main.rs
-index f93182102d..1beee44cc3 100644
+index a84a848233..986d7b3d57 100644
 --- a/apps/forger/src/main.rs
 +++ b/apps/forger/src/main.rs
 @@ -64,7 +64,7 @@ mod reader;
@@ -96,8 +96,35 @@ index daedc86f42..3b6640bea4 100644
          for j in 0..count {
              let key = hash(own as i32, j, 510);
              let outward = [dx, 0.65, dz];
+diff --git a/apps/forger/src/net/visit.rs b/apps/forger/src/net/visit.rs
+index dbd99efee6..7b4513e1ed 100644
+--- a/apps/forger/src/net/visit.rs
++++ b/apps/forger/src/net/visit.rs
+@@ -9,7 +9,7 @@ use super::gate::{invited, Caller, Failed};
+ use super::keys;
+ use super::link::{Link, State};
+ use super::protocol::VERSION;
+-use super::retry::{Next, Retry};
++use super::retry::{Next, Retry, SILENCE};
+ 
+ pub struct Visit {
+     link: Link,
+@@ -55,7 +55,13 @@ impl Visit {
+     pub fn read(&mut self, name: &str) -> Came {
+         let now = anyos_std::sys::uptime_ms();
+         let dt = (now.wrapping_sub(self.then) as f32 / 1000.0).min(1.0);
++        // A phone that was in a pocket or a computer that slept: the server has
++        // let us go meanwhile, and its last words would end the visit.
++        let slept = now.wrapping_sub(self.then) as f32 > SILENCE * 1000.0;
+         self.then = now;
++        if slept && self.played && !self.retry.broken() {
++            return self.lost();
++        }
+         if self.retry.broken() {
+             return if self.retry.step(dt) == Next::Call { self.call(name) } else { Came::Nothing };
+         }
 diff --git a/apps/forger/src/render/start.rs b/apps/forger/src/render/start.rs
-index d0a579a9db..936fe69f62 100644
+index ed6b136044..ffde3c187f 100644
 --- a/apps/forger/src/render/start.rs
 +++ b/apps/forger/src/render/start.rs
 @@ -21,7 +21,9 @@ impl Renderer {
@@ -215,7 +242,7 @@ index 313ca06d2a..64863f989c 100644
      (0..HOTBAR_SLOTS).find(|n| {
          let s = slot(w, h, *n);
 diff --git a/sysroot/System/translations/de.json b/sysroot/System/translations/de.json
-index e11920376a..0da11b68ca 100644
+index 146518a453..9df6fb5d60 100644
 --- a/sysroot/System/translations/de.json
 +++ b/sysroot/System/translations/de.json
 @@ -5193,6 +5193,7 @@
@@ -227,7 +254,7 @@ index e11920376a..0da11b68ca 100644
    "Automatic updates": "Automatisch aktualisieren",
    "Made by the anyOS contributors. Free software with the MIT license.": "Gemacht von den Mitwirkenden an anyOS. Freie Software unter der MIT-Lizenz.",
 diff --git a/sysroot/System/translations/es.json b/sysroot/System/translations/es.json
-index 12020f4f39..6776b5da4b 100644
+index 9fa3ed3897..c89372372f 100644
 --- a/sysroot/System/translations/es.json
 +++ b/sysroot/System/translations/es.json
 @@ -5210,6 +5210,7 @@
@@ -239,10 +266,10 @@ index 12020f4f39..6776b5da4b 100644
    "Automatic updates": "Actualizaciones automáticas",
    "Made by the anyOS contributors. Free software with the MIT license.": "Creado por los colaboradores de anyOS. Software libre con licencia MIT.",
 diff --git a/sysroot/System/translations/fr.json b/sysroot/System/translations/fr.json
-index 14240bad33..346a1e2403 100644
+index 76961523df..232f351bb0 100644
 --- a/sysroot/System/translations/fr.json
 +++ b/sysroot/System/translations/fr.json
-@@ -3722,6 +3722,7 @@
+@@ -3738,6 +3738,7 @@
    "Update files are in use.": "Les fichiers sont en cours d’utilisation.",
    "The update could not start.": "La mise à jour n’a pas pu démarrer.",
    "Update unavailable for this system.": "Mise à jour indisponible pour ce système.",
@@ -251,10 +278,10 @@ index 14240bad33..346a1e2403 100644
    "Automatic updates": "Mises à jour automatiques",
    "Made by the anyOS contributors. Free software with the MIT license.": "Créé par les contributeurs d’anyOS. Logiciel libre sous licence MIT.",
 diff --git a/sysroot/System/translations/it.json b/sysroot/System/translations/it.json
-index 5ca29012eb..ea8059f571 100644
+index addf3d643c..03163d8664 100644
 --- a/sysroot/System/translations/it.json
 +++ b/sysroot/System/translations/it.json
-@@ -3723,6 +3723,7 @@
+@@ -3739,6 +3739,7 @@
    "Update files are in use.": "I file sono ancora in uso.",
    "The update could not start.": "Impossibile avviare l’aggiornamento.",
    "Update unavailable for this system.": "Nessun aggiornamento per questo sistema.",
@@ -263,7 +290,7 @@ index 5ca29012eb..ea8059f571 100644
    "Automatic updates": "Aggiornamenti automatici",
    "Made by the anyOS contributors. Free software with the MIT license.": "Creato dai collaboratori di anyOS. Software libero con licenza MIT.",
 diff --git a/sysroot/System/translations/pl.json b/sysroot/System/translations/pl.json
-index 3af5aa231e..30e0b99ada 100644
+index e485fa7098..40813b0cbe 100644
 --- a/sysroot/System/translations/pl.json
 +++ b/sysroot/System/translations/pl.json
 @@ -5210,6 +5210,7 @@

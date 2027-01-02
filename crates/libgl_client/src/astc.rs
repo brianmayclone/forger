@@ -3,6 +3,10 @@
 //! ASTC with one line of colours are nearly the same thing: two ends and
 //! sixteen shades. Only the ends have to be rounded a little.
 
+pub mod probe;
+
+/// Blocks of four by four points.
+pub const KIND: u32 = 0x93B0;
 const BYTES: usize = 16;
 /// Trits of five values together with their code, see the specification of
 /// KHR_texture_compression_astc_ldr, "Integer Sequence Encoding".

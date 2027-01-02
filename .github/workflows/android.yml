@@ -21,7 +21,7 @@ env:
   CARGO_TERM_COLOR: never
   CARGO_INCREMENTAL: 0
   # The patch belongs to this one.
-  ANYOS_COMMIT: ${{ inputs.anyos || '58e7d235e2d0731c5bc946c3e7347556e9db0f5f' }}
+  ANYOS_COMMIT: ${{ inputs.anyos || '09fc76d4800aa88ee19487d2b92f2fe73261f80a' }}
 
 jobs:
   package:

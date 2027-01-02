@@ -39,6 +39,7 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
     private static boolean started;
 
     @Override
+    @SuppressWarnings("deprecation")
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         if (started) {
@@ -67,6 +68,10 @@ public final class Game extends Activity implements SurfaceHolder.Callback {
                 view.setPadding(hole.getSafeInsetLeft(), hole.getSafeInsetTop(), hole.getSafeInsetRight(), hole.getSafeInsetBottom());
             }
             return insets;
+        });
+        // Older versions of Android show the bars after the keyboard was there.
+        getWindow().getDecorView().setOnSystemUiVisibilityChangeListener(bars -> {
+            if (Build.VERSION.SDK_INT < 30 && (bars & View.SYSTEM_UI_FLAG_FULLSCREEN) == 0) root.postDelayed(this::whole, 1500);
         });
         setContentView(root);
         updates = new Updates(this);

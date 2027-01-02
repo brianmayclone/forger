@@ -181,7 +181,7 @@ final class Touch extends ViewGroup {
             x += dp(52) + edge;
         }
         // From the right, and upwards once a row is full.
-        int columns = h < dp(500) ? 4 : 3, at = 0;
+        int columns = h < dp(500) || w > dp(700) ? 4 : 3, at = 0;
         float round = dp(58), foot = h - (h < dp(500) ? clear(142, 142) : clear(158, 152));
         int rows = (count(HAND) + columns - 1) / Math.max(columns, 1);
         for (Button button : buttons) {

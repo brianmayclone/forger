@@ -143,6 +143,7 @@ def main():
     site = functools.partial(Site, directory=packages / "site")
     threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PORT), site).serve_forever, daemon=True).start()
     play = Play(out)
+    old = int(shell("getprop ro.build.version.sdk").strip()) < 30
     updates = f"FORGER_UPDATES=http://127.0.0.1:{PORT}"
 
     def install():
@@ -185,12 +186,12 @@ def main():
             raise RuntimeError("the game is gone")
 
     def away():
-        saved = lambda: shell(f"run-as {APP} find files -path '*worlds*' -type f -exec md5sum {{}} +", check=False)
+        saved = lambda: shell(f"run-as {APP} sh -c 'cat files/.forger/worlds/*/* | md5sum; ls files/.forger/worlds'", check=False)
         before = saved()
         shell("input keyevent HOME")
         time.sleep(4)
         after = saved()
-        if not after.strip() or after == before:
+        if "Emulator" not in shell(f"run-as {APP} grep -rl Emulator files/.forger && echo Emulator", check=False) or after == before:
             raise RuntimeError(f"nothing was saved: {after[-300:]}")
         shell(f"am start -W -n {APP}/.Game")
         time.sleep(10)
@@ -200,11 +201,13 @@ def main():
 
     def killed():
         shell("input keyevent HOME")
-        time.sleep(4)
-        shell(f"am kill {APP}")
-        time.sleep(2)
-        if play.alive():
-            raise RuntimeError("Android did not end the game")
+        end = time.monotonic() + 90
+        while play.alive():
+            # Older versions wait until the app has been away for a while.
+            if time.monotonic() > end:
+                raise RuntimeError("Android did not end the game")
+            time.sleep(4)
+            shell(f"am kill {APP}")
         shell(f"am start -W -n {APP}/.Game")
         play.ready()
         play.entry(0)
@@ -245,6 +248,9 @@ def main():
             play.until("the world of the server", lambda: (play.state() or [0])[0] & WORLD, 120)
             time.sleep(20)
             play.picture("v1-visit")
+            if old:
+                # This emulator has no order to take the network away.
+                return
             shell("cmd connectivity airplane-mode enable; svc wifi disable; svc data disable", check=False)
             time.sleep(40)
             play.picture("v2-no-network")
@@ -275,7 +281,7 @@ def main():
                 pass  # It waits for the greeting of the visitor.
 
     def finest():
-        play.start("FORGER_ARGS=--showcase --hour=18", "FORGER_FINEST=yes", "FORGER_RELIEF=on")
+        play.start("FORGER_ARGS=--showcase --hour=14", "FORGER_FINEST=yes", "FORGER_RELIEF=on")
         play.until("the finest pictures", lambda: (play.state() or [0])[0] & WORLD, 600)
         time.sleep(90)
         play.picture("17-finest")
@@ -288,7 +294,8 @@ def main():
         shell("svc wifi disable; svc data enable", check=False)
         play.start(updates)
         play.ready()
-        play.press("Load now", "11-mobile-data", 90)
+        if not old:
+            play.press("Load now", "11-mobile-data", 90)
         play.until("the download", lambda: "is ready for the next start" in play.log(), 300)
         play.press("Install now", "12-install", 60)
         play.press("Open settings", "13-permission", 60)

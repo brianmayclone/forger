@@ -54,7 +54,11 @@ pub fn colour(layer: i32, level: i32) -> [u8; 4] {
     // The layers are in the unit that is active now.
     gl.uniform1i(gl.get_uniform_location(drawn, c"uLayers".as_ptr()), gl.number(0x84E0) - GL_TEXTURE0 as i32);
     gl.uniform2f(gl.get_uniform_location(drawn, c"uAt".as_ptr()), layer as f32, level as f32);
+    // The game hides the backs of its surfaces, and this may be one.
+    let on = [0x0B44, 0x0C11, 0x0B71, 0x0BE2].map(|key| (key, gl.number(key) != 0));
+    on.iter().for_each(|(key, _)| gl.disable(*key));
     gl.draw_arrays(GL_TRIANGLES, 0, 3);
+    on.iter().filter(|(_, on)| *on).for_each(|(key, _)| gl.enable(*key));
     let mut seen = [0u8; 4];
     gl.read_pixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, seen.as_mut_ptr().cast());
     gl.use_program(program);

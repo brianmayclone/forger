@@ -322,7 +322,7 @@ def main():
             home = f"/data/user/0/{APP}/files"
             orders = f"{SECONDS}000 picture {home}/{name}.png\n"
             adb("shell", f"run-as {APP} sh -c 'mkdir -p files; cat > files/orders; rm -f files/{name}.png'", data=orders.encode())
-            play.start(f"FORGER_ARGS={args}", f"FORGER_SCRIPT={home}/orders", "FORGER_ALL=1")
+            play.start(f"FORGER_ARGS={args}", f"FORGER_SCRIPT={home}/orders", "FORGER_ALL=1", "FORGER_TELL=1")
             play.until(f"the picture of {name}", lambda: f"saved {home}/{name}.png" in play.log(), SECONDS + 240)
             time.sleep(2)
             picture = subprocess.run([ADB, "exec-out", f"run-as {APP} cat files/{name}.png"], stdout=subprocess.PIPE, timeout=120).stdout

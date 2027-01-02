@@ -114,7 +114,7 @@ jobs:
         run: /usr/bin/python3 tools/android_play.py packages out
         env:
           # Empty for all of them.
-          STEPS: install light water
+          STEPS: install light
       - if: always()
         uses: actions/upload-artifact@v7
         with: { name: "out-${{ matrix.name }}", path: out, retention-days: 7 }

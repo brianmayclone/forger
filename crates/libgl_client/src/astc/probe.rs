@@ -79,7 +79,7 @@ fn right(astc: bool) -> bool {
     for level in 0..LEVELS {
         let side = SIDE >> level;
         if astc {
-            let data = block.repeat((side.div_ceil(4) * side.div_ceil(4)) as usize);
+            let data = block.repeat((side as usize).div_ceil(4).pow(2));
             let size = data.len() as i32;
             gl.compressed_tex_image_3d(ARRAY, level, super::KIND, side, side, LAYERS, 0, size * LAYERS, null());
             gl.compressed_tex_sub_image_3d(ARRAY, level, 0, 0, LAYERS - 1, side, side, 1, super::KIND, size, data.as_ptr().cast());

@@ -1,20 +1,25 @@
 #!/usr/bin/env python3
 """Start a packed game and save a picture of the title and of the world.
 
-    tools/play_package.py PROGRAM OUTPUT-FOLDER [title] [world]
+    tools/play_package.py PROGRAM OUTPUT-FOLDER [title] [world] [water]
 
 Fails if the game does not start, does not end by itself or shows only one
 colour. For the title, require a second, different frame after entering the
 event loop. Read the final Metal drawable on macOS, or OpenGL before swap.
+The scene "water" opens the saved world of tests/water and wants the blue of
+its pond in the middle of the picture.
 Set FORGER_REQUIRE_METAL=1 to reject fallback rendering on a Mac with a GPU.
 Whether the picture is right, a person has to see.
 """
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import zlib
 
+# A dry pond has nothing blue.
+WATER = 0.05
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
@@ -35,14 +40,31 @@ def colours(png):
     return len(seen)
 
 
+def blue(png):
+    """Part of the points that are water: clearly more blue than red, below the sky."""
+    data = png.read_bytes()
+    width, height = (int.from_bytes(data[i:i + 4], "big") for i in (16, 20))
+    at, packed = 8, b""
+    while at < len(data):
+        size = int.from_bytes(data[at:at + 4], "big")
+        if data[at + 4:at + 8] == b"IDAT":
+            packed += data[at + 8:at + 8 + size]
+        at += size + 12
+    rows, line = zlib.decompress(packed), width * 3 + 1
+    lower = b"".join(rows[y * line + 1:(y + 1) * line] for y in range(height // 2, height * 4 // 5))
+    return sum(lower[i + 2] > lower[i] + 25 for i in range(0, len(lower), 3)) * 3 / len(lower)
+
+
 def main():
     program, out = pathlib.Path(sys.argv[1]).resolve(), pathlib.Path(sys.argv[2]).resolve()
     (out / "home").mkdir(parents=True, exist_ok=True)
     good = True
     for scene in sys.argv[3:] or ["title", "world"]:
-        if scene not in ("title", "world"):
+        if scene not in ("title", "world", "water"):
             sys.exit(f"Unknown scene {scene}")
-        args = ["--showcase"] if scene == "world" else []
+        args = {"world": ["--showcase"], "water": ["--open=pond", "--hour=11"]}.get(scene, [])
+        if scene == "water":
+            shutil.copytree(ROOT / "tests" / "water" / "worlds", out / "home" / ".forger" / "worlds", dirs_exist_ok=True)
         picture = out / f"{scene}.png"
         picture.unlink(missing_ok=True)
         if scene == "title":
@@ -74,6 +96,10 @@ def main():
             good &= changed
         count = colours(picture) if picture.exists() else 0
         print(f"{scene}: exit code {code}, {count} colours")
+        if scene == "water":
+            part = blue(picture) if picture.exists() else 0
+            print(f"water covers {part:.0%} of the lower picture")
+            good &= part > WATER
         good &= code == 0 and count > 1000
     sys.exit(not good)
 

@@ -12,7 +12,12 @@
 The files that end in `-update.tar.gz`, `update.txt` and `update.sig` are for
 the game itself.
 
-New since 0.7.31
+New since 0.7.32
+
+- **Water on a Mac.** Lakes, rivers and ponds were invisible on a Mac. Now they
+  are drawn there like everywhere else.
+
+New in 0.7.32
 
 - **Big cities.** New free worlds have up to three places where a hamlet can
   grow. With electricity it gets houses of brick, offices and towers of up to

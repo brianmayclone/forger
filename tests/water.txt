@@ -1,0 +1,2 @@
+90000 picture water.png
+95000 quit

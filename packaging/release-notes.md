@@ -12,7 +12,17 @@
 The files that end in `-update.tar.gz`, `update.txt` and `update.sig` are for
 the game itself.
 
-New since 0.7.29
+New since 0.7.30
+
+- **Shores without blocks.** The edge of lakes and rivers follows the real shape
+  of the ground. Water gets clear towards the sand, and foam runs along the
+  shore in one line, also when the level sinks in a dry summer.
+- **No white squares.** Blocks as high as the water are no longer covered with
+  foam.
+- **More depth in nature.** With a strong card for 3D, hills get bluer with the
+  distance, meadows have dry and moist places, and clouds tower in the sky.
+
+New in 0.7.30
 
 - **Water stays.** After a while water disappeared as soon as creatures were in
   view. It was only missing in the picture, worlds are not damaged and need no

@@ -12,7 +12,21 @@
 The files that end in `-update.tar.gz`, `update.txt` and `update.sig` are for
 the game itself.
 
-New since 0.7.30
+New since 0.7.31
+
+- **Big cities.** New free worlds have up to three places where a hamlet can
+  grow. With electricity it gets houses of brick, offices and towers of up to
+  30 storeys, with stairs, lifts and furnished rooms. Streets have trees and
+  lamps and run out into the land. What you have built stays as it is.
+- **A town through the ages.** Every free world has a small town at the ford of a
+  river, not far from the start. Its square with the bell tower stays, while the
+  houses, vehicles and lamps go from a time of pioneers through five ages to one
+  yet to come. Older worlds get it where nobody has changed anything.
+- **Rain and water.** People and animals stay dry below a roof, panes inside a
+  house have no drops, and with a strong card for 3D water runs down cliffs.
+- **Large spiders** no longer get stuck in gaps of one block.
+
+New in 0.7.31
 
 - **Shores without blocks.** The edge of lakes and rivers follows the real shape
   of the ground. Water gets clear towards the sand, and foam runs along the
@@ -47,7 +61,7 @@ background and run from the next start on. This was tried on Linux and Windows
 on ARM, not yet on Windows x64 and macOS. If you have an older version, please
 install this one by hand once.
 
-**Multiplayer requires protocol 47.** Update both the server and every
+**Multiplayer requires protocol 48.** Update both the server and every
 player's copy of Forger before joining, even in an existing world.
 
 An early version, see the

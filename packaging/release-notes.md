@@ -12,7 +12,13 @@
 The files that end in `-update.tar.gz`, `update.txt` and `update.sig` are for
 the game itself.
 
-New since 0.7.28
+New since 0.7.29
+
+- **Water stays.** After a while water disappeared as soon as creatures were in
+  view. It was only missing in the picture, worlds are not damaged and need no
+  repair.
+
+New in 0.7.29
 
 - **Display settings.** Window, borderless window or full screen, the monitor,
   its resolution and a limit of pictures per second. A new resolution goes back

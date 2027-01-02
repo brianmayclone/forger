@@ -30,6 +30,8 @@ pub struct Pace {
     pub screen: f64,
     /// How hot Android calls the phone, from 0 to 6.
     pub heat: u32,
+    /// A weak phone shows 30 good pictures instead of more poor ones.
+    half: bool,
     last: f64,
     before: f64,
     touched: f64,
@@ -45,7 +47,7 @@ impl Pace {
     pub fn new(kept: Option<u32>, now: f64) -> Self {
         let kept = kept.filter(|l| *l < LEVELS);
         let (level, wait) = kept.map_or((FIRST, MEASURE), |l| (l, TRY));
-        Self { level, screen: 60.0, heat: 0, last: now - 1e6, before: now - 1e6, touched: now, wait, raised: now - 1e9, good: None, until: now + SETTLE, spent: 0.0, pictures: 0.0 }
+        Self { level, screen: 60.0, heat: 0, half: false, last: now - 1e6, before: now - 1e6, touched: now, wait, raised: now - 1e9, good: None, until: now + SETTLE, spent: 0.0, pictures: 0.0 }
     }
 
     fn settle(&mut self, until: f64) {
@@ -80,7 +82,7 @@ impl Pace {
     fn most(&self, asked: u32) -> f64 {
         let most = if asked & 255 == 0 { self.screen } else { ((asked & 255) as f64).min(self.screen) };
         // Android slows a hot phone down soon, and then it would stutter.
-        if self.heat >= 3 { most.min(30.0) } else { most }
+        if self.heat >= 3 || self.half && asked >= 256 { most.min(30.0) } else { most }
     }
 
     /// Less detail the hotter it gets, from "moderate" on.
@@ -126,6 +128,11 @@ impl Pace {
             }
             self.good = Some(now);
             self.wait = self.wait.max(TRY);
+            if self.level <= 2 && most > 40.0 {
+                self.half = true;
+                self.settle(now + SETTLE);
+                return;
+            }
             self.change(self.level as i32 - if part < 0.5 { 2 } else { 1 }, now);
         } else if part < 0.94 {
             self.good = Some(now);
@@ -175,6 +182,14 @@ mod tests {
         assert!(play([5.0; 6], 0, 256 + 60, 20.0).1 < 21.0);
         // Without permission to leave things out everything stays.
         assert_eq!(play([90.0; 6], WORLD, 30, 60.0).0, 5);
+    }
+
+    #[test]
+    fn weak_phones_show_fewer_but_better_pictures() {
+        let (level, rate) = play([20.0, 22.0, 25.0, 28.0, 60.0, 90.0], WORLD, 256 + 60, 200.0);
+        assert!(level >= 2 && rate > 26.0, "{level} {rate}");
+        let (level, rate) = play([10.0; 6], WORLD, 256 + 60, 60.0);
+        assert!(level == 5 && rate > 55.0, "{level} {rate}");
     }
 
     #[test]

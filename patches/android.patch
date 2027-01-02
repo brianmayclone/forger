@@ -24,6 +24,25 @@ index 438008e855..8475c87a12 100644
  impl Menu {
      /// Whether a field for text has the focus.
      pub fn writes(&self) -> bool {
+diff --git a/apps/forger/src/menu/settings.rs b/apps/forger/src/menu/settings.rs
+index e18c6a29ff..e639b645a0 100644
+--- a/apps/forger/src/menu/settings.rs
++++ b/apps/forger/src/menu/settings.rs
+@@ -121,9 +121,11 @@ pub(super) fn draw(m: &mut Menu, v: &mut View, s: &GameState) -> Option<Action>
+         changed |= v.slider(x, next(), w, t(crate::touch::say("Mouse speed")), &mut c.mouse_speed);
+         if crate::touch::on() {
+             changed |= v.switch(x, next(), w, t("Adapt to this phone"), &mut c.sparing);
+-            let mut fast = (c.pace > 30) as u32;
+-            if v.choice(x, next(), w, t("Pictures per second"), "30|60", &mut fast) {
+-                c.pace = 30 + 30 * (fast & 1);
++            let mut fast = (c.pace > 30) as u32 + (c.pace > 60) as u32;
++            // Browsers decide for themselves, an app gets what the screen has.
++            let choice = if cfg!(target_os = "android") { "30|60|120" } else { "30|60" };
++            if v.choice(x, next(), w, t("Pictures per second"), choice, &mut fast) {
++                c.pace = [30, 60, 120][fast as usize % 3];
+                 changed = true;
+             }
+         }
 diff --git a/apps/forger/src/menu/update.rs b/apps/forger/src/menu/update.rs
 index 4a85717793..fa9390e6d7 100644
 --- a/apps/forger/src/menu/update.rs
@@ -92,6 +111,28 @@ index d0a579a9db..936fe69f62 100644
          let mut post = post::Post::new(mighty);
          let mut block_program = 0;
          let mut traces = false;
+diff --git a/apps/forger/src/settings.rs b/apps/forger/src/settings.rs
+index 5347621fe1..8cb80a11ce 100644
+--- a/apps/forger/src/settings.rs
++++ b/apps/forger/src/settings.rs
+@@ -260,7 +260,7 @@ const FORGER_SETTINGS_DEFAULTS: &[libconf_schema::DefaultEntry<'static>] = &[
+     default_int("config/speech_volume", 90),
+     default_bool("config/show_fps", false),
+     default_bool("config/sparing", true),
+-    default_int("config/pace", 30),
++    default_int("config/pace", if cfg!(target_os = "android") { 60 } else { 30 }),
+     default_string("config/window", "window"),
+     default_string("config/screen", ""),
+     default_string("config/resolution", "monitor"),
+@@ -355,7 +355,7 @@ impl GameSettings {
+             window: Wish { shape: Wish::named(&text("config/window")), screen: text("config/screen"), mode: crate::display::read(&text("config/resolution")) },
+             menu_size: schema().read_i64("config/menu_size").map_or(0, |n| n.clamp(0, 4) as u32),
+             most: schema().read_i64("config/most_pictures").and_then(|n| LIMITS.into_iter().find(|l| *l as i64 == n)).unwrap_or(60),
+-            pace: schema().read_i64("config/pace").unwrap_or(30).clamp(30, 60) as u32,
++            pace: schema().read_i64("config/pace").unwrap_or(30).clamp(30, 120) as u32,
+             tasks: schema().read_bool("config/tasks").unwrap_or(true),
+             hints: schema().read_bool("config/hints").unwrap_or(true),
+             updates: schema().read_bool("config/updates").unwrap_or(true),
 diff --git a/apps/forger/src/touch.rs b/apps/forger/src/touch.rs
 index 9765fee0a7..05bd597f3d 100644
 --- a/apps/forger/src/touch.rs

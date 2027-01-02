@@ -61,6 +61,10 @@ jobs:
             "$tools/zipalign" -c -P 16 4 $apk
           done
           ls -lR .
+      - name: A server to visit
+        run: |
+          cargo build --release --locked -p forger_server
+          cp target/release/forger-server packages/
       - name: The package for phones
         run: |
           FORGER_TAG=v0.0.1 python3 tools/android.py arm64-v8a

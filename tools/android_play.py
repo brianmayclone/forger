@@ -3,7 +3,8 @@
 
     tools/android_play.py PACKAGES OUTPUT-FOLDER
 
-PACKAGES has the package forger-v0.0.1.apk and site/, a release 0.0.2 to update
+PACKAGES has the package forger-v0.0.1.apk, the program forger-server of this
+computer and site/, a release 0.0.2 to update
 to, as .github/workflows/android.yml makes them. Every step leaves a picture.
 Ends with an error if a step fails, but goes on with the others.
 """
@@ -14,6 +15,8 @@ import pathlib
 import re
 import struct
 import subprocess
+import shutil
+import socket
 import sys
 import threading
 import time
@@ -206,6 +209,63 @@ def main():
         time.sleep(60)
         play.picture("10-showcase")
 
+    def visit():
+        """A world on a computer, with a password, and a network that goes away."""
+        home = pathlib.Path("server-home").resolve()
+        shutil.rmtree(home, ignore_errors=True)
+        (home / ".forger").mkdir(parents=True)
+        (home / ".forger" / "server.conf").write_text("password = emulator\n")
+        program = (packages / "forger-server").resolve()
+        program.chmod(0o755)
+        log = out / "server.log"
+        with log.open("w") as file:
+            server = subprocess.Popen([program], stdout=file, stderr=subprocess.STDOUT, env=dict(os.environ, HOME=str(home)))
+        said = lambda what: log.read_text(errors="replace").count(what)
+        try:
+            play.until("the server", lambda: said("serving"), 120)
+            play.start("FORGER_ARGS=--join=10.0.2.2 --password=emulator")
+            play.until("the visit", lambda: said("joined"), 300)
+            play.until("the world of the server", lambda: (play.state() or [0])[0] & WORLD, 120)
+            time.sleep(20)
+            play.picture("14-visit")
+            shell("cmd connectivity airplane-mode enable; svc wifi disable; svc data disable", check=False)
+            time.sleep(40)
+            play.picture("15-no-network")
+            shell("cmd connectivity airplane-mode disable; svc wifi enable; svc data enable", check=False)
+            play.until("coming back after the network was away", lambda: said("joined") > 1, 180)
+            before = said("joined")
+            shell("input keyevent HOME")
+            time.sleep(45)
+            shell(f"am start -W -n {APP}/.Game")
+            play.until("coming back from elsewhere", lambda: said("joined") > before or play.state()[0] & WORLD and said("left") < before, 180)
+            time.sleep(8)
+            play.picture("16-visit-again")
+        finally:
+            server.terminate()
+
+    def open_house():
+        """A world on the phone that others can visit."""
+        play.start("FORGER_ARGS=--showcase --host")
+        play.until("the open world", lambda: (play.state() or [0])[0] & WORLD, 300)
+        time.sleep(5)
+        adb("forward", "tcp:25799", "tcp:25733")
+        with socket.create_connection(("127.0.0.1", 25799), 10) as line:
+            line.settimeout(3)
+            try:
+                if line.recv(1) == b"":
+                    raise RuntimeError("nobody listens on the phone")
+            except socket.timeout:
+                pass  # It waits for the greeting of the visitor.
+
+    def finest():
+        play.start("FORGER_ARGS=--showcase --hour=18", "FORGER_FINEST=yes", "FORGER_RELIEF=on")
+        play.until("the finest pictures", lambda: (play.state() or [0])[0] & WORLD, 600)
+        time.sleep(90)
+        play.picture("17-finest")
+        bad = [line for line in play.log().splitlines() if "shader" in line.lower() and ("error" in line.lower() or "fail" in line.lower())]
+        if bad:
+            raise RuntimeError("; ".join(bad)[:900])
+
     def update():
         shell(f"appops set {APP} REQUEST_INSTALL_PACKAGES allow")
         play.start(updates)
@@ -233,7 +293,7 @@ def main():
         if not shell(f"run-as {APP} grep -rl Emulator files/.forger", check=False).strip():
             raise RuntimeError("the world did not survive the update")
 
-    for work in [install, title, world, walk, away, killed, turned, water, update]:
+    for work in [install, title, world, walk, away, killed, turned, water, visit, open_house, finest, update]:
         play.step(work.__name__, work)
     (out / "forger.log").write_text(play.log())
     (out / "logcat.txt").write_text(adb("logcat", "-d", "-v", "time", check=False))

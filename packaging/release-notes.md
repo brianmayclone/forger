@@ -16,6 +16,14 @@ New since 0.7.32
 
 - **Water on a Mac.** Lakes, rivers and ponds were invisible on a Mac. Now they
   are drawn there like everywhere else.
+- **Walking.** People and animals pass between trees wherever there is room to
+  see. Stairs and steps of one block need no jump any more, which the settings
+  can switch off. The leaves of wild trees no longer carry anybody, leaves put
+  somewhere by hand still do.
+- **Nothing gets lost.** What lies on the ground, such as bread beside the fire,
+  is saved with the world. A click at a campfire no longer eats what is in the
+  hand, and the game tells when food is eaten or thrown away.
+- To play together, everybody needs this version.
 
 New in 0.7.32
 

@@ -21,7 +21,7 @@ struct Face {
 impl Face {
     fn load(name: &str) -> Option<Self> {
         let path = forger_platform::paths::data().join("fonts").join(name);
-        let font = std::fs::read(&path).ok().and_then(|bytes| FontVec::try_from_vec(bytes).ok());
+        let font = forger_platform::files::read(&path).ok().and_then(|bytes| FontVec::try_from_vec(bytes).ok());
         if font.is_none() {
             forger_platform::say!("the font {} is missing", path.display());
         }

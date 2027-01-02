@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="failed">Forger si è fermato per un errore.</string>
+    <string name="allow">Consenti a Forger di installare i propri aggiornamenti, poi torna indietro e tocca di nuovo il pulsante.</string>
+    <string name="menu">Menu</string>
+    <string name="bag">Scorte</string>
+    <string name="more">Altro</string>
+    <string name="jump">Salta</string>
+    <string name="sneak">Cammina piano</string>
+    <string name="strike">Colpisci e scava</string>
+    <string name="use">Posa e usa</string>
+    <string name="map">Mappa</string>
+    <string name="diary">Diario</string>
+    <string name="helper">Aiutante</string>
+    <string name="toss">Getta</string>
+    <string name="talk">Parla</string>
+    <string name="fly">Vola</string>
+    <string name="view">Vista esterna</string>
+    <string name="whistle">Fischio</string>
+    <string name="uncouple">Sgancia</string>
+    <string name="close">Chiudi</string>
+    <string name="write">Tastiera</string>
+</resources>

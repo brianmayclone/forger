@@ -24,6 +24,10 @@ pub fn is_service() -> bool {
 /// Everything after the name of the program. The server needs no `--server`,
 /// it can do nothing else but give orders to one that runs.
 pub fn arguments() -> Vec<String> {
+    // Nobody types an order to start an app, only tests have some.
+    if cfg!(target_os = "android") {
+        return std::env::var("FORGER_ARGS").unwrap_or_default().split_whitespace().map(String::from).collect();
+    }
     let mut all: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
     let told = |what: &str| all.iter().any(|a| a.starts_with(what));
     if is_server() && !told("--server") && !told("--tell=") {

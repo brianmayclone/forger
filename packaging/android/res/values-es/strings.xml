@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="failed">Forger se ha detenido por un error.</string>
+    <string name="allow">Permite que Forger instale sus propias actualizaciones, vuelve atrás y toca otra vez el botón.</string>
+    <string name="menu">Menú</string>
+    <string name="bag">Provisiones</string>
+    <string name="more">Más</string>
+    <string name="jump">Saltar</string>
+    <string name="sneak">Andar despacio</string>
+    <string name="strike">Golpear y cavar</string>
+    <string name="use">Colocar y usar</string>
+    <string name="map">Mapa</string>
+    <string name="diary">Diario</string>
+    <string name="helper">Ayudante</string>
+    <string name="toss">Tirar</string>
+    <string name="talk">Hablar</string>
+    <string name="fly">Volar</string>
+    <string name="view">Ver desde fuera</string>
+    <string name="whistle">Silbato</string>
+    <string name="uncouple">Desenganchar</string>
+    <string name="close">Cerrar</string>
+    <string name="write">Teclado</string>
+</resources>

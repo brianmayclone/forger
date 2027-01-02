@@ -49,6 +49,17 @@ fn waiting() -> MutexGuard<'static, Waiting> {
 }
 
 fn put(text: &str) {
+    #[cfg(target_os = "android")]
+    for line in text.lines() {
+        #[link(name = "log")]
+        extern "C" {
+            fn __android_log_write(level: i32, tag: *const std::ffi::c_char, text: *const std::ffi::c_char) -> i32;
+        }
+        if let Ok(line) = std::ffi::CString::new(line) {
+            // SAFETY: two texts that end with a zero.
+            unsafe { __android_log_write(4, c"forger".as_ptr(), line.as_ptr()) };
+        }
+    }
     let _ = std::io::stdout().lock().write_all(text.as_bytes());
     if let Some(file) = file() {
         let _ = file.lock().unwrap_or_else(PoisonError::into_inner).write_all(text.as_bytes());

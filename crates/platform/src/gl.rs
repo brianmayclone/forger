@@ -96,14 +96,16 @@ functions! { Gl;
     viewport = "glViewport"(x: i32, y: i32, w: i32, h: i32);
 }
 
-/// Whether this is OpenGL ES 3.0: WebGL 2 in a browser, ANGLE on a Mac. It wants
+/// Whether this is OpenGL ES 3.0: on Android, WebGL 2 in a browser, ANGLE on a Mac. It wants
 /// other shaders, does not turn colours around and names what it can only as
 /// extensions.
-pub const ES: bool = cfg!(any(target_family = "wasm", all(target_os = "macos", feature = "angle")));
+pub const ES: bool = cfg!(any(target_family = "wasm", target_os = "android", all(target_os = "macos", feature = "angle")));
 
 pub const BGRA: u32 = 0x80E1;
 /// ARGB in the numbers of the processor.
 pub const PACKED: u32 = 0x8367;
+pub const RGBA: u32 = 0x1908;
+pub const UNSIGNED_BYTE: u32 = 0x1401;
 pub const RGBA8: u32 = 0x8058;
 pub const TEXTURE_2D: u32 = 0x0DE1;
 pub const TEXTURE_BINDING_2D: u32 = 0x8069;

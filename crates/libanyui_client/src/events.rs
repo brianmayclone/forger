@@ -77,6 +77,7 @@ fn interval(hertz: Option<u32>) -> Duration {
 }
 
 pub(crate) fn limit(hertz: Option<u32>) {
+    let hertz = if cfg!(target_os = "android") { Some(0) } else { hertz };
     INTERVAL.set(Some(interval(hertz)));
 }
 
@@ -137,7 +138,8 @@ fn turn(wait: Duration) -> bool {
         // A late timer does not catch up.
         let every = match INTERVAL.get() {
             Some(Duration::ZERO) => {
-                let rate = forger_platform::display::refresh_millihertz();
+                // A phone has its own pace, see `run`.
+                let rate = if cfg!(target_os = "android") { 0 } else { forger_platform::display::refresh_millihertz() };
                 // In the browser requestAnimationFrame already sets the pace.
                 if rate == 0 { Duration::ZERO } else { Duration::from_secs_f64(1000.0 / rate as f64) }
             }
@@ -153,7 +155,17 @@ fn turn(wait: Duration) -> bool {
     true
 }
 
-#[cfg(not(target_family = "wasm"))]
+/// A phone draws no more pictures than it can without getting hot.
+#[cfg(target_os = "android")]
+pub fn run() {
+    limit(Some(0));
+    while turn(Duration::ZERO) {
+        window::tell();
+        window::next_picture();
+    }
+}
+
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
 pub fn run() {
     loop {
         let due = TIMER.with(|t| t.borrow().as_ref().map(|t| t.due));

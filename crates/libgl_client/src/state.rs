@@ -3,6 +3,9 @@ use std::cell::Cell;
 use crate::{constants::*, gl};
 
 pub fn get_error() -> GLenum {
+    if REFUSED.replace(false) {
+        return 0x0505; // GL_OUT_OF_MEMORY
+    }
     gl().get_error()
 }
 pub fn enable(cap: GLenum) {
@@ -51,6 +54,8 @@ pub fn finish() {
 }
 
 thread_local! {
+    /// A picture of materials was too large for a phone.
+    pub(crate) static REFUSED: Cell<bool> = const { Cell::new(false) };
     pub(crate) static VIEWPORT: Cell<[i32; 4]> = const { Cell::new([0; 4]) };
     static CAPTURED: Cell<bool> = const { Cell::new(false) };
     static PLAIN: Cell<bool> = const { Cell::new(false) };

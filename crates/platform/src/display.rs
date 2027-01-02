@@ -22,15 +22,15 @@ pub struct Screen {
     pub modes: Vec<Mode>,
 }
 
-#[cfg(all(feature = "screen", not(target_family = "wasm")))]
+#[cfg(all(feature = "screen", not(any(target_os = "android", target_family = "wasm"))))]
 pub use crate::window::magnify as set_magnify;
-#[cfg(all(feature = "screen", not(target_family = "wasm")))]
+#[cfg(all(feature = "screen", not(any(target_os = "android", target_family = "wasm"))))]
 pub use crate::window::display::{changes_modes, points, refresh_millihertz, screens, shape, wear};
 
-#[cfg(any(not(feature = "screen"), target_family = "wasm"))]
+#[cfg(any(not(feature = "screen"), target_os = "android", target_family = "wasm"))]
 pub use simple::*;
 
-#[cfg(any(not(feature = "screen"), target_family = "wasm"))]
+#[cfg(any(not(feature = "screen"), target_os = "android", target_family = "wasm"))]
 mod simple {
     use super::{Mode, Screen, Shape};
     use crate::window;
@@ -40,7 +40,11 @@ mod simple {
         {
             window::web_points()
         }
-        #[cfg(not(target_family = "wasm"))]
+        #[cfg(target_os = "android")]
+        {
+            window::points()
+        }
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         {
             window::size().into()
         }
@@ -49,9 +53,12 @@ mod simple {
         Vec::new()
     }
     pub fn refresh_millihertz() -> u32 {
+        #[cfg(target_os = "android")]
+        return window::refresh_millihertz();
+        #[cfg(not(target_os = "android"))]
         0
     }
-    /// The page decides how large menus are.
+    /// The page or the phone decides how large menus are.
     pub fn set_magnify(_: u32) {}
     pub fn changes_modes() -> bool {
         false

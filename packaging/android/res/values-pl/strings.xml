@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="failed">Forger zatrzymał się z powodu błędu.</string>
+    <string name="allow">Zezwól grze Forger na instalowanie własnych aktualizacji, wróć i dotknij przycisku jeszcze raz.</string>
+    <string name="menu">Menu</string>
+    <string name="bag">Zapasy</string>
+    <string name="more">Więcej</string>
+    <string name="jump">Skok</string>
+    <string name="sneak">Skradanie</string>
+    <string name="strike">Uderz i kop</string>
+    <string name="use">Postaw i użyj</string>
+    <string name="map">Mapa</string>
+    <string name="diary">Dziennik</string>
+    <string name="helper">Pomocnik</string>
+    <string name="toss">Wyrzuć</string>
+    <string name="talk">Rozmowa</string>
+    <string name="fly">Latanie</string>
+    <string name="view">Widok z zewnątrz</string>
+    <string name="whistle">Gwizdek</string>
+    <string name="uncouple">Odczep</string>
+    <string name="close">Zamknij</string>
+    <string name="write">Klawiatura</string>
+</resources>

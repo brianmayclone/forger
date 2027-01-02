@@ -1,6 +1,8 @@
 //! Programs that are installed, see the crate.
 
+#[cfg_attr(target_os = "android", path = "here/store.rs")]
 mod fetch;
+#[cfg_attr(target_os = "android", path = "here/install.rs")]
 mod launch;
 mod sign;
 mod tag;
@@ -127,6 +129,11 @@ fn worker() {
 }
 
 pub fn status() -> Status {
+    // The player or Android has refused the new version.
+    #[cfg(target_os = "android")]
+    if launch::refused() {
+        SEARCH.lock().unwrap().status = Status::Failed(Failure::Start);
+    }
     SEARCH.lock().unwrap().status
 }
 
@@ -134,7 +141,13 @@ pub fn ready() -> bool {
     status() == Status::Ready
 }
 
+/// False if the game goes on. Android asks the player first and ends the game
+/// itself if the answer is yes.
 pub fn restart() -> bool {
+    #[cfg(target_os = "android")]
+    if launch::install() {
+        return false;
+    }
     if launch::restart() {
         return true;
     }

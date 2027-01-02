@@ -7,6 +7,8 @@ use ed25519_compact::{PublicKey, Signature};
 /// 64 hexadecimal digits. Without a key there are no updates.
 const KEY: &str = match option_env!("FORGER_UPDATE_KEY") {
     Some(key) => key,
+    // The package for Android is signed elsewhere, see docs/android.md.
+    None if cfg!(target_os = "android") => include_str!("../../../../packaging/android/update-key.txt"),
     None => include_str!("../../../../packaging/update-key.txt"),
 };
 
@@ -47,6 +49,9 @@ impl List {
     /// The archive of the game for this system. A release holds more than that,
     /// such as the server, which has nearly the same name.
     pub fn archive(&self) -> Option<(&str, &[u8; 32])> {
+        if cfg!(target_os = "android") {
+            return self.0.get_key_value("forger-android.apk").map(|(n, s)| (n.as_str(), s));
+        }
         let system = match std::env::consts::OS {
             "macos" => "macos",
             "windows" => "windows",

@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""Play the version for Android on the emulator that runs, with real touches.
+
+    tools/android_play.py PACKAGES OUTPUT-FOLDER
+
+PACKAGES has the package forger-v0.0.1.apk and site/, a release 0.0.2 to update
+to, as .github/workflows/android.yml makes them. Every step leaves a picture.
+Ends with an error if a step fails, but goes on with the others.
+"""
+import functools
+import http.server
+import os
+import pathlib
+import re
+import struct
+import subprocess
+import sys
+import threading
+import time
+
+ADB = str(pathlib.Path(os.environ.get("ANDROID_HOME", "/opt/android")) / "platform-tools" / "adb")
+APP = "io.github.brianmayclone.forger"
+PORT = 8099
+WORLD, WRITES = 1, 4
+# Menus of the game in its own points, see menu.rs.
+LEFT, LOGO, LINE, ENTRIES = 44, 119, 58, 5
+
+
+def adb(*args, check=True, text=True, data=None):
+    done = subprocess.run([ADB, *args], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, input=data, timeout=400)
+    if check and done.returncode:
+        raise RuntimeError(f"adb {' '.join(args)}: {done.stdout.decode(errors='replace')[-600:]}")
+    return done.stdout.decode(errors="replace") if text else done.stdout
+
+
+def shell(line, **more):
+    return adb("shell", line, **more)
+
+
+class Site(http.server.SimpleHTTPRequestHandler):
+    """A release page as GitHub has it."""
+
+    def do_HEAD(self):
+        if self.path == "/latest":
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{PORT}/tag/v0.0.2")
+            self.end_headers()
+        else:
+            super().do_HEAD()
+
+    def log_message(self, *_):
+        pass
+
+
+class Play:
+    def __init__(self, out):
+        self.out, self.failed, self.size = out, [], (0, 0)
+
+    def step(self, name, work):
+        begin = time.monotonic()
+        try:
+            work()
+            print(f"ok      {name} ({time.monotonic() - begin:.0f} s)", flush=True)
+        except Exception as why:
+            self.failed.append(name)
+            print(f"FAILED  {name}: {why}", flush=True)
+            self.picture(f"failed-{name.replace(' ', '-')}")
+
+    def picture(self, name):
+        png = subprocess.run([ADB, "exec-out", "screencap", "-p"], stdout=subprocess.PIPE, timeout=120).stdout
+        png = png[png.find(b"\x89PNG"):]
+        (self.out / f"{name}.png").write_bytes(png)
+        self.size = struct.unpack(">II", png[16:24])
+
+    def log(self):
+        return shell(f"run-as {APP} cat files/.forger/forger.log", check=False)
+
+    def state(self):
+        """The newest line about the picture: what is on it and its scale."""
+        found = re.findall(r"state (\d+), ([\d.]+) per point, (\d+) fields", self.log())
+        return (int(found[-1][0]), float(found[-1][1]), int(found[-1][2])) if found else None
+
+    def until(self, what, done, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            if done():
+                return
+            time.sleep(2)
+        raise RuntimeError(f"{what} did not happen in {seconds} s. {self.log()[-900:]}")
+
+    def alive(self):
+        return bool(shell(f"pidof {APP}", check=False).strip())
+
+    def start(self, *variables):
+        shell(f"am force-stop {APP}")
+        text = "\n".join(["FORGER_TELL=1", *variables]) + "\n"
+        adb("shell", f"run-as {APP} sh -c 'mkdir -p files; cat > files/test-variables'", data=text.encode())
+        shell(f"am start -W -n {APP}/.Game")
+
+    def ready(self):
+        self.until("the first page", lambda: self.state() is not None, 300)
+        time.sleep(8)
+
+    def tap(self, x, y):
+        """A place in points of the game."""
+        k = self.state()[1]
+        shell(f"input tap {round(x * k)} {round(y * k)}")
+
+    def points(self):
+        self.picture("now")
+        k = self.state()[1]
+        return self.size[0] / k, self.size[1] / k
+
+    def entry(self, number):
+        _, high = self.points()
+        top = max(12, (high - LOGO - 36 - ENTRIES * LINE) / 2) + LOGO + 36
+        self.tap(LEFT + 80, top + number * LINE + 24)
+
+
+def main():
+    packages, out = map(pathlib.Path, sys.argv[1:])
+    out.mkdir(exist_ok=True)
+    site = functools.partial(Site, directory=packages / "site")
+    threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", PORT), site).serve_forever, daemon=True).start()
+    play = Play(out)
+    updates = f"FORGER_UPDATES=http://127.0.0.1:{PORT}"
+
+    def install():
+        adb("install", "-r", str(packages / "forger-v0.0.1.apk"))
+        adb("reverse", f"tcp:{PORT}", f"tcp:{PORT}")
+        shell("settings put global window_animation_scale 0; settings put system accelerometer_rotation 0; settings put system user_rotation 1")
+        shell("settings put secure immersive_mode_confirmations confirmed")
+
+    def title():
+        play.start()
+        play.ready()
+        play.picture("1-title")
+
+    def world():
+        play.entry(0)
+        play.until("the list of worlds", lambda: play.state()[2] == 1, 60)
+        wide, high = play.points()
+        w, h = min(620, wide - 24), min(520, high - 24)
+        x, y = (wide - w) / 2 + 24, (high - h) / 2 + 74
+        play.tap(x + 60, y + 16)
+        time.sleep(4)
+        play.picture("2-keyboard")
+        shell("input text Emulator")
+        time.sleep(3)
+        play.picture("3-name")
+        shell("input keyevent ENTER")
+        play.until("the world", lambda: play.state()[0] & WORLD, 300)
+        time.sleep(40)
+        play.picture("4-world")
+
+    def walk():
+        w, h = play.size
+        shell(f"input swipe {w // 6} {h * 3 // 4} {w // 6} {h // 3} 6000")
+        play.picture("5-walked")
+        shell(f"input swipe {w * 2 // 3} {h // 2} {w // 2} {h * 2 // 3} 800")
+        shell(f"input swipe {w * 2 // 3} {h // 3} {w * 2 // 3} {h // 3} 5000")
+        time.sleep(3)
+        play.picture("6-dug")
+        if not play.alive():
+            raise RuntimeError("the game is gone")
+
+    def away():
+        saved = lambda: shell(f"run-as {APP} find files -path '*worlds*' -type f -exec md5sum {{}} +", check=False)
+        before = saved()
+        shell("input keyevent HOME")
+        time.sleep(4)
+        after = saved()
+        if not after.strip() or after == before:
+            raise RuntimeError(f"nothing was saved: {after[-300:]}")
+        shell(f"am start -W -n {APP}/.Game")
+        time.sleep(10)
+        play.picture("7-back")
+        if not play.alive():
+            raise RuntimeError("the game is gone")
+
+    def killed():
+        shell("input keyevent HOME")
+        time.sleep(4)
+        shell(f"am kill {APP}")
+        time.sleep(2)
+        if play.alive():
+            raise RuntimeError("Android did not end the game")
+        shell(f"am start -W -n {APP}/.Game")
+        play.ready()
+        play.entry(0)
+        time.sleep(6)
+        play.picture("8-worlds")
+        if "Emulator" not in shell(f"run-as {APP} grep -rl Emulator files/.forger", check=False) and not shell(f"run-as {APP} grep -rl Emulator files/.forger", check=False).strip():
+            raise RuntimeError("the world is gone")
+
+    def turned():
+        shell("settings put system user_rotation 0")
+        time.sleep(8)
+        play.picture("9-other-way")
+        shell("settings put system user_rotation 1")
+        time.sleep(4)
+
+    def water():
+        play.start("FORGER_ARGS=--showcase --hour=11")
+        play.until("the showcase", lambda: (play.state() or [0])[0] & WORLD, 300)
+        time.sleep(60)
+        play.picture("10-showcase")
+
+    def update():
+        shell(f"appops set {APP} REQUEST_INSTALL_PACKAGES allow")
+        play.start(updates)
+        play.ready()
+        play.until("the download", lambda: "is ready for the next start" in play.log(), 300)
+        time.sleep(3)
+        play.picture("11-update")
+        wide, high = play.points()
+        # Left of the button about the game. Its width depends on the language.
+        play.tap(wide - 230, high - 36)
+        play.until("the question", lambda: "packageinstaller" in shell("dumpsys activity activities | grep -i resumed", check=False).lower(), 90)
+        time.sleep(3)
+        play.picture("12-question")
+        shell("uiautomator dump /sdcard/ui.xml > /dev/null")
+        ui = shell("cat /sdcard/ui.xml")
+        found = re.search(r'text="(?:Update|UPDATE|Install|INSTALL)"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui)
+        if not found:
+            raise RuntimeError(f"no button to say yes: {ui[:900]}")
+        a, b, c, d = map(int, found.groups())
+        shell(f"input tap {(a + c) // 2} {(b + d) // 2}")
+        play.until("version 0.0.2", lambda: "versionName=0.0.2" in shell(f"dumpsys package {APP}"), 180)
+        play.start()
+        play.ready()
+        play.picture("13-updated")
+        if not shell(f"run-as {APP} grep -rl Emulator files/.forger", check=False).strip():
+            raise RuntimeError("the world did not survive the update")
+
+    for work in [install, title, world, walk, away, killed, turned, water, update]:
+        play.step(work.__name__, work)
+    (out / "forger.log").write_text(play.log())
+    (out / "logcat.txt").write_text(adb("logcat", "-d", "-v", "time", check=False))
+    (out / "now.png").unlink(missing_ok=True)
+    if play.failed:
+        sys.exit(f"failed: {', '.join(play.failed)}")
+
+
+if __name__ == "__main__":
+    main()

@@ -1,14 +1,12 @@
 //! Shows the finished picture, which stays on the graphics card, with the
 //! canvas above it. As web/screen.js, and leaves OpenGL as it was.
 
-use std::ffi::CStr;
 use std::ptr::null;
 
 use crate::bands::{changes, rows, Sums, BANDS};
 use crate::gl::{self, Gl};
 
-const VERTICES: &CStr = c"#version 330 core
-out vec2 at;
+const VERTICES: &str = "out vec2 at;
 void main() {
   vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0;
   at = vec2(p.x, 1.0 - p.y);
@@ -16,14 +14,18 @@ void main() {
 }";
 // What lies above is weakened by its alpha already. Both have their first row
 // at the top.
-const POINTS: &CStr = c"#version 330 core
-uniform sampler2D scene, above;
+const POINTS: &str = "uniform sampler2D scene, above;
 in vec2 at;
 out vec4 color;
 void main() {
-  vec4 over = texture(above, at);
+  vec4 over = texture(above, at)ORDER;
   color = vec4(over.rgb + texture(scene, at).rgb * (1.0 - over.a), 1.0);
 }";
+
+// OpenGL ES takes the colours only as they lie in memory: blue, green, red.
+const HEAD: &str = if gl::ES { "#version 300 es\nprecision highp float;\n" } else { "#version 330 core\n" };
+const ORDER: &str = if gl::ES { ".bgra" } else { "" };
+const KIND: (u32, u32) = if gl::ES { (gl::RGBA, gl::UNSIGNED_BYTE) } else { (gl::BGRA, gl::PACKED) };
 
 const TEXTURE0: u32 = 0x84C0;
 const ON: [u32; 4] = [0x0B71, 0x0BE2, 0x0B44, 0x0C11];
@@ -42,7 +44,8 @@ impl Above {
         let program = gl.create_program();
         for (kind, text) in [(0x8B31, VERTICES), (0x8B30, POINTS)] {
             let shader = gl.create_shader(kind);
-            gl.shader_source(shader, 1, &text.as_ptr(), null());
+            let text = format!("{HEAD}{}", text.replace("ORDER", ORDER));
+            gl.shader_source(shader, 1, &text.as_ptr().cast(), &(text.len() as i32));
             gl.compile_shader(shader);
             gl.attach_shader(program, shader);
         }
@@ -83,12 +86,12 @@ impl Above {
         let mut changed = changes(&mut self.before, pixels, size.0, size.1);
         if self.size != size {
             self.size = size;
-            gl.tex_image_2d(gl::TEXTURE_2D, 0, gl::RGBA8 as i32, w, h, 0, gl::BGRA, gl::PACKED, null());
+            gl.tex_image_2d(gl::TEXTURE_2D, 0, gl::RGBA8 as i32, w, h, 0, KIND.0, KIND.1, null());
             changed = u32::MAX;
         }
         for (first, n) in rows(changed, size.1) {
             let part = &pixels[(first * size.0) as usize..];
-            gl.tex_sub_image_2d(gl::TEXTURE_2D, 0, 0, first as i32, w, n as i32, gl::BGRA, gl::PACKED, part.as_ptr().cast());
+            gl.tex_sub_image_2d(gl::TEXTURE_2D, 0, 0, first as i32, w, n as i32, KIND.0, KIND.1, part.as_ptr().cast());
         }
         ON.iter().for_each(|k| gl.disable(*k));
         gl.color_mask(1, 1, 1, 1);

@@ -23,6 +23,9 @@ pub fn own() -> Option<PathBuf> {
 pub fn data() -> &'static Path {
     static DATA: OnceLock<PathBuf> = OnceLock::new();
     DATA.get_or_init(|| {
+        if cfg!(target_os = "android") {
+            return "/package".into();
+        }
         if let Some(folder) = std::env::var_os("FORGER_DATA") {
             return folder.into();
         }
@@ -46,10 +49,10 @@ pub fn real(path: &str) -> PathBuf {
 
 /// Two letters of the language of the user.
 pub fn language() -> String {
-    // The page of the browser version sets the variable.
-    #[cfg(target_family = "wasm")]
+    // The page of the browser version and the activity set the variable.
+    #[cfg(any(target_os = "android", target_family = "wasm"))]
     let system = || None;
-    #[cfg(not(target_family = "wasm"))]
+    #[cfg(not(any(target_os = "android", target_family = "wasm")))]
     let system = sys_locale::get_locale;
     let set = std::env::var("FORGER_LANG").ok().or_else(system).unwrap_or_default();
     let short: String = set.chars().take_while(|c| c.is_ascii_alphabetic()).collect();

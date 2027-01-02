@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Before Android 12 there is no way to tell a cloud from a new phone, so
+     nothing is copied. -->
+<full-backup-content>
+    <exclude domain="root" path="." />
+</full-backup-content>

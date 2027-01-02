@@ -1,0 +1,103 @@
+name: android
+
+# Tries the version for Android on the emulators of a phone and a tablet. Runs
+# for the branch `android` or by hand. Nothing is published here.
+on:
+  push:
+    branches: [android]
+  workflow_dispatch:
+    inputs:
+      anyos:
+        description: Commit of anyOS
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: never
+  CARGO_INCREMENTAL: 0
+  ANYOS_COMMIT: ${{ inputs.anyos || 'main' }}
+
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target/*/release/.fingerprint
+            target/*/release/build
+            target/*/release/deps
+          key: android-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - run: rustup target add aarch64-linux-android x86_64-linux-android
+      - run: python3 tools/fetch_anyos.py
+      - run: python3 tools/data.py
+      - name: Packages with keys that are made for this test
+        run: |
+          export FORGER_ANDROID_KEYS="$RUNNER_TEMP/keys"
+          cp packaging/android/update-key.txt "$RUNNER_TEMP/real.txt"
+          tools/new_android_keys.sh
+          export FORGER_UPDATE_KEY=$(grep -v '^#' packaging/android/update-key.txt)
+          cp "$RUNNER_TEMP/real.txt" packaging/android/update-key.txt
+          mkdir -p packages
+          for tag in v0.0.1 v0.0.2; do
+            FORGER_TAG=$tag python3 tools/android.py --test x86_64
+            python3 tools/sign_apk.py dist/forger-android-unsigned.apk packages/forger-$tag.apk
+          done
+          cd packages
+          mkdir -p site/download/v0.0.2
+          mv forger-v0.0.2.apk site/download/v0.0.2/forger-android.apk
+          (cd site/download/v0.0.2 && sha256sum forger-android.apk > SHA256SUMS.txt && python3 ../../../../tools/sign_update.py --android v0.0.2 && rm SHA256SUMS.txt)
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for apk in forger-v0.0.1.apk site/download/v0.0.2/forger-android.apk; do
+            "$tools/apksigner" verify --verbose --min-sdk-version 26 $apk
+            "$tools/zipalign" -c -P 16 4 $apk
+          done
+          ls -lR .
+      - name: The package for phones
+        run: |
+          FORGER_TAG=v0.0.1 python3 tools/android.py arm64-v8a
+          cp dist/forger-android-unsigned.apk packages/arm64-unsigned.apk
+      - uses: actions/upload-artifact@v7
+        with: { name: packages, path: packages, compression-level: 0, retention-days: 3 }
+
+  play:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: phone, api: 35, size: 2400x1080, density: 420 }
+          - { name: tablet, api: 34, size: 2560x1600, density: 320 }
+          - { name: old, api: 26, size: 1920x1080, density: 420 }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { name: packages, path: packages }
+      - name: Start the emulator
+        run: |
+          sudo chmod 666 /dev/kvm
+          image="system-images;android-${{ matrix.api }};google_apis;x86_64"
+          manager=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin | tail -1)
+          yes | "$manager/sdkmanager" --install emulator "$image" > /dev/null
+          echo no | "$manager/avdmanager" create avd -n test -k "$image" > /dev/null
+          config=$(find ~/.android ~/.config -name config.ini -path '*test.avd*' 2>/dev/null | head -1)
+          size=${{ matrix.size }}
+          printf 'hw.lcd.width=%s\nhw.lcd.height=%s\nhw.lcd.density=%s\nhw.ramSize=6144\ndisk.dataPartition.size=6G\nhw.keyboard=yes\n' "${size#*x}" "${size%x*}" "${{ matrix.density }}" >> "$config"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 6144 > emulator.log 2>&1 &
+          timeout 600 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+      - name: Play
+        run: python3 tools/android_play.py packages out
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "out-${{ matrix.name }}", path: out, retention-days: 7 }

@@ -8,7 +8,7 @@ license.workspace = true
 [dependencies]
 forger_platform = { path = "../platform" }
 
-[target.'cfg(not(target_family = "wasm"))'.dependencies]
+[target.'cfg(not(any(target_os = "android", target_family = "wasm")))'.dependencies]
 forger_trace = { path = "../trace" }
 
 [features]

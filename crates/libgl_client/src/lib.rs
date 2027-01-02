@@ -13,9 +13,9 @@ mod blocks;
 mod constants;
 mod draw;
 mod math;
-#[cfg(not(target_family = "wasm"))]
+#[cfg(not(any(target_os = "android", target_family = "wasm")))]
 mod rays;
-#[cfg(target_family = "wasm")]
+#[cfg(any(target_os = "android", target_family = "wasm"))]
 #[path = "rays/none.rs"]
 mod rays;
 mod samples;

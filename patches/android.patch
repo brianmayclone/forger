@@ -1,0 +1,233 @@
+diff --git a/apps/forger/src/main.rs b/apps/forger/src/main.rs
+index f93182102d..1beee44cc3 100644
+--- a/apps/forger/src/main.rs
++++ b/apps/forger/src/main.rs
+@@ -64,7 +64,7 @@ mod reader;
+ mod tinkle;
+ mod tome;
+ mod theatre;
+-#[cfg_attr(not(target_family = "wasm"), path = "touch/none.rs")]
++#[cfg_attr(not(any(target_os = "android", target_family = "wasm")), path = "touch/none.rs")]
+ mod touch;
+ mod ui;
+ mod update;
+diff --git a/apps/forger/src/menu.rs b/apps/forger/src/menu.rs
+index 438008e855..8475c87a12 100644
+--- a/apps/forger/src/menu.rs
++++ b/apps/forger/src/menu.rs
+@@ -659,7 +659,7 @@ pub fn look_for_games(s: &mut GameState, now: u32) {
+     }
+ }
+ 
+-#[cfg(target_family = "wasm")]
++#[cfg(any(target_os = "android", target_family = "wasm"))]
+ impl Menu {
+     /// Whether a field for text has the focus.
+     pub fn writes(&self) -> bool {
+diff --git a/apps/forger/src/menu/update.rs b/apps/forger/src/menu/update.rs
+index 4a85717793..fa9390e6d7 100644
+--- a/apps/forger/src/menu/update.rs
++++ b/apps/forger/src/menu/update.rs
+@@ -12,7 +12,8 @@ pub(super) fn draw(v: &mut View, mut right: i32, y: i32) -> bool {
+     let text = match status {
+         Status::Idle => return false,
+         Status::Ready => {
+-            let name = t("New version: restart");
++            // Android asks before it installs anything.
++            let name = t(if cfg!(target_os = "android") { "New version: install" } else { "New version: restart" });
+             let w = width(name, 14) + 36;
+             return v.button(right - w, y, w, name, true);
+         }
+diff --git a/apps/forger/src/mesh/cove.rs b/apps/forger/src/mesh/cove.rs
+index 0f46fc4ce7..18a69b7b18 100644
+--- a/apps/forger/src/mesh/cove.rs
++++ b/apps/forger/src/mesh/cove.rs
+@@ -259,7 +259,7 @@ pub(super) fn shoots(
+         if bloom && i == 0 && (seed >> 8) % 3 == 0 {
+             foliage::bloom(out, add(root, scale(axis, 0.83)), n, seed, far);
+         }
+-        if !far && (i < 2 || !cfg!(target_family = "wasm")) {
++        if !far && (i < 2 || !cfg!(any(target_os = "android", target_family = "wasm"))) {
+             let dst = if i < 2 { &mut cards.main } else { &mut cards.close };
+             foliage::spray(dst, root, axis, scale(across, 0.71), n, own, if id == LEAVES { 0.64 } else { 0.44 }, light);
+         }
+diff --git a/apps/forger/src/mesh/oak.rs b/apps/forger/src/mesh/oak.rs
+index 694efaec7a..00878e61a2 100644
+--- a/apps/forger/src/mesh/oak.rs
++++ b/apps/forger/src/mesh/oak.rs
+@@ -252,7 +252,7 @@ fn canopy(out: &mut Vec<f32>, sprays: &mut foliage::Sprays, world: &World, at: [
+                     foliage::bloom(out, add(root, scale(along, 0.82)), outward, twig, false);
+                 }
+             }
+-            let count = if cfg!(target_family = "wasm") { 2 } else { 3 };
++            let count = if cfg!(any(target_os = "android", target_family = "wasm")) { 2 } else { 3 };
+             for k in 0..count {
+                 let key = hash(twig as i32, k, 917);
+                 let (b, a) = sin_cos(k as f32 * 2.4 + unit(twig, 16) * 6.28);
+diff --git a/apps/forger/src/mesh/spruce.rs b/apps/forger/src/mesh/spruce.rs
+index daedc86f42..3b6640bea4 100644
+--- a/apps/forger/src/mesh/spruce.rs
++++ b/apps/forger/src/mesh/spruce.rs
+@@ -275,7 +275,7 @@ fn layer(out: &mut Vec<f32>, cards: &mut foliage::Sprays, world: &World, at: [i3
+                 foliage::heart(out, start, sub(fan, [0., 0.22, 0.]), spread, block::NEEDLES, light * 0.50, dressed);
+             }
+         }
+-        let count = if cfg!(target_family = "wasm") { 4 } else { 6 };
++        let count = if cfg!(any(target_os = "android", target_family = "wasm")) { 4 } else { 6 };
+         for j in 0..count {
+             let key = hash(own as i32, j, 510);
+             let outward = [dx, 0.65, dz];
+diff --git a/apps/forger/src/render/start.rs b/apps/forger/src/render/start.rs
+index d0a579a9db..432dca8b73 100644
+--- a/apps/forger/src/render/start.rs
++++ b/apps/forger/src/render/start.rs
+@@ -21,7 +21,7 @@ impl Renderer {
+         // -- Block shader program --
+         let for_driver = gl::get_hw_backend();
+         // Whoever draws with a processor, in a browser or in anyOS has enough to do.
+-        let mighty = reader.pictures == Pictures::Layers && !cfg!(any(target_os = "none", target_arch = "wasm32")) && !gl::has_extension("FORGER_drawn_by_processor");
++        let mighty = reader.pictures == Pictures::Layers && !cfg!(any(target_os = "none", target_os = "android", target_arch = "wasm32")) && !gl::has_extension("FORGER_drawn_by_processor");
+         let mut post = post::Post::new(mighty);
+         let mut block_program = 0;
+         let mut traces = false;
+diff --git a/apps/forger/src/touch.rs b/apps/forger/src/touch.rs
+index 9765fee0a7..05bd597f3d 100644
+--- a/apps/forger/src/touch.rs
++++ b/apps/forger/src/touch.rs
+@@ -1,5 +1,5 @@
+-//! Playing with fingers, only in browsers. The page draws the stick and the
+-//! buttons and sends the usual keys. Here it learns what it has to offer, and
++//! Playing with fingers, in browsers and on Android. The page, or the activity
++//! there, draws the stick and the buttons and sends the usual keys. Here it learns what it has to offer, and
+ //! which part of the picture was touched.
+ 
+ use core::sync::atomic::{AtomicBool, AtomicI32, Ordering::Relaxed};
+diff --git a/apps/forger/src/touch/page.rs b/apps/forger/src/touch/page.rs
+index 6a9607899c..ec0813f0de 100644
+--- a/apps/forger/src/touch/page.rs
++++ b/apps/forger/src/touch/page.rs
+@@ -45,6 +45,29 @@ pub extern "C" fn forger_situation() -> u32 {
+     unsafe { (*core::ptr::addr_of!(STATE)).as_ref() }.map_or(0, situation)
+ }
+ 
++/// The game goes out of sight, and a phone may end it there without another
++/// word. So everything is saved, and the world waits in its pause.
++#[no_mangle]
++pub extern "C" fn forger_away() {
++    // SAFETY: as above.
++    let Some(s) = (unsafe { (*core::ptr::addr_of_mut!(STATE)).as_mut() }) else { return };
++    crate::input::release_mouse(s);
++    if s.app_mode == AppMode::InGame && s.intro.is_none() {
++        s.backpack = false;
++        s.lab = None;
++        crate::menu::pause(s);
++    } else if s.in_world {
++        crate::state::save_if_needed(s);
++    }
++}
++
++/// Whether the first page is open, where there is no step back.
++#[no_mangle]
++pub extern "C" fn forger_home() -> u32 {
++    // SAFETY: as above.
++    unsafe { (*core::ptr::addr_of!(STATE)).as_ref() }.map_or(0, |s| (s.app_mode == AppMode::MainMenu) as u32)
++}
++
+ /// A short touch in the world, in points of the picture. False if nothing
+ /// lies there but the world.
+ #[no_mangle]
+diff --git a/apps/forger/src/ui/lesson.rs b/apps/forger/src/ui/lesson.rs
+index 0f825bd2fc..ec10294408 100644
+--- a/apps/forger/src/ui/lesson.rs
++++ b/apps/forger/src/ui/lesson.rs
+@@ -14,7 +14,7 @@ fn lines(lesson: &Lesson) -> Vec<String> {
+ }
+ 
+ /// Whether this place of the picture belongs to the step.
+-#[cfg(target_family = "wasm")]
++#[cfg(any(target_os = "android", target_family = "wasm"))]
+ pub fn inside(w: u32, lesson: &Lesson, x: i32, y: i32) -> bool {
+     place::lesson(w as i32, lines(lesson).len(), crate::touch::buttons()).contains(x, y)
+ }
+diff --git a/apps/forger/src/ui/place.rs b/apps/forger/src/ui/place.rs
+index 313ca06d2a..64863f989c 100644
+--- a/apps/forger/src/ui/place.rs
++++ b/apps/forger/src/ui/place.rs
+@@ -22,7 +22,7 @@ pub struct Place {
+     pub h: i32,
+ }
+ 
+-#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
++#[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
+ impl Place {
+     pub fn contains(&self, x: i32, y: i32) -> bool {
+         (self.x..self.x + self.w).contains(&x) && (self.y..self.y + self.h).contains(&y)
+@@ -53,7 +53,7 @@ pub fn slot(w: i32, h: i32, number: usize) -> Place {
+ 
+ /// The slot that a finger means. Fingers are wide, so the gap belongs to the
+ /// slot before it and everything below counts, too.
+-#[cfg_attr(not(target_family = "wasm"), allow(dead_code))]
++#[cfg_attr(not(any(target_os = "android", target_family = "wasm")), allow(dead_code))]
+ pub fn slot_at(w: i32, h: i32, x: i32, y: i32) -> Option<usize> {
+     (0..HOTBAR_SLOTS).find(|n| {
+         let s = slot(w, h, *n);
+diff --git a/sysroot/System/translations/de.json b/sysroot/System/translations/de.json
+index 373cfc7e0d..58fe2b0725 100644
+--- a/sysroot/System/translations/de.json
++++ b/sysroot/System/translations/de.json
+@@ -5193,6 +5193,7 @@
+   "Update files are in use.": "Update-Dateien sind noch in Gebrauch.",
+   "The update could not start.": "Das Update konnte nicht starten.",
+   "Update unavailable for this system.": "Für dieses System ist kein Update verfügbar.",
++  "New version: install": "Neue Version: installieren",
+   "New version: restart": "Neue Version: neu starten",
+   "Automatic updates": "Automatisch aktualisieren",
+   "Made by the anyOS contributors. Free software with the MIT license.": "Gemacht von den Mitwirkenden an anyOS. Freie Software unter der MIT-Lizenz.",
+diff --git a/sysroot/System/translations/es.json b/sysroot/System/translations/es.json
+index 2866cee741..8fb1284df1 100644
+--- a/sysroot/System/translations/es.json
++++ b/sysroot/System/translations/es.json
+@@ -5210,6 +5210,7 @@
+   "Update files are in use.": "Los archivos de actualización están en uso.",
+   "The update could not start.": "No se ha podido iniciar la actualización.",
+   "Update unavailable for this system.": "Actualización no disponible para este sistema.",
++  "New version: install": "Nueva versión: instalar",
+   "New version: restart": "Nueva versión: reiniciar",
+   "Automatic updates": "Actualizaciones automáticas",
+   "Made by the anyOS contributors. Free software with the MIT license.": "Creado por los colaboradores de anyOS. Software libre con licencia MIT.",
+diff --git a/sysroot/System/translations/fr.json b/sysroot/System/translations/fr.json
+index ff84ae05fc..07664a6c1c 100644
+--- a/sysroot/System/translations/fr.json
++++ b/sysroot/System/translations/fr.json
+@@ -3719,6 +3719,7 @@
+   "Update files are in use.": "Les fichiers sont en cours d’utilisation.",
+   "The update could not start.": "La mise à jour n’a pas pu démarrer.",
+   "Update unavailable for this system.": "Mise à jour indisponible pour ce système.",
++  "New version: install": "Nouvelle version : installer",
+   "New version: restart": "Nouvelle version : redémarrer",
+   "Automatic updates": "Mises à jour automatiques",
+   "Made by the anyOS contributors. Free software with the MIT license.": "Créé par les contributeurs d’anyOS. Logiciel libre sous licence MIT.",
+diff --git a/sysroot/System/translations/it.json b/sysroot/System/translations/it.json
+index 1cf62da5dd..c4cf562287 100644
+--- a/sysroot/System/translations/it.json
++++ b/sysroot/System/translations/it.json
+@@ -3720,6 +3720,7 @@
+   "Update files are in use.": "I file sono ancora in uso.",
+   "The update could not start.": "Impossibile avviare l’aggiornamento.",
+   "Update unavailable for this system.": "Nessun aggiornamento per questo sistema.",
++  "New version: install": "Nuova versione: installa",
+   "New version: restart": "Nuova versione: riavvia",
+   "Automatic updates": "Aggiornamenti automatici",
+   "Made by the anyOS contributors. Free software with the MIT license.": "Creato dai collaboratori di anyOS. Software libero con licenza MIT.",
+diff --git a/sysroot/System/translations/pl.json b/sysroot/System/translations/pl.json
+index 21a9e758ec..a6392d636a 100644
+--- a/sysroot/System/translations/pl.json
++++ b/sysroot/System/translations/pl.json
+@@ -5210,6 +5210,7 @@
+   "Update files are in use.": "Pliki uaktualnienia są w użyciu.",
+   "The update could not start.": "Nie można rozpocząć uaktualniania.",
+   "Update unavailable for this system.": "Brak uaktualnienia dla tego systemu.",
++  "New version: install": "Nowa wersja: zainstaluj",
+   "New version: restart": "Nowa wersja: uruchom ponownie",
+   "Automatic updates": "Automatyczne uaktualnienia",
+   "Made by the anyOS contributors. Free software with the MIT license.": "Dzieło współtwórców anyOS. Wolne oprogramowanie na licencji MIT.",

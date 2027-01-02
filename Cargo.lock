@@ -838,6 +838,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "forger_android"
+version = "0.6.0"
+dependencies = [
+ "anyos_std",
+ "forger_platform",
+ "libanyui_client",
+ "libconf_schema",
+ "libforger",
+ "libgl_client",
+ "libnoise",
+ "libphysics_client",
+ "libsynth",
+ "libvideo",
+]
+
+[[package]]
 name = "forger_dlss"
 version = "0.6.0"
 dependencies = [
@@ -854,9 +870,11 @@ dependencies = [
  "getrandom 0.4.4",
  "glutin",
  "glutin-winit",
+ "jni 0.21.1",
  "khronos-egl",
  "libc",
  "libloading",
+ "ndk-context",
  "objc2 0.5.3",
  "objc2-app-kit 0.2.2",
  "objc2-foundation 0.2.2",

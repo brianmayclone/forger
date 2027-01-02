@@ -110,6 +110,12 @@ fn unpacks(format: GLenum) -> Option<(Unpack, i32, GLenum)> {
 pub fn tex_array_image(level: i32, format: GLenum, size: [i32; 3], data: Option<&[u8]>) {
     let Some(all) = bytes(size, format).filter(|n| data.is_none_or(|d| d.len() == *n)) else { return };
     let [w, h, layers] = size;
+    // Unpacked they take four times the memory. The game asks for the smaller
+    // ones after an error, as in browsers on phones.
+    if cfg!(target_os = "android") && level == 0 && w >= 512 && unpacks(format).is_some() {
+        crate::state::REFUSED.set(true);
+        return;
+    }
     let plain = |data: Option<&[u8]>, internal: i32, format: GLenum| {
         let data = data.map_or(null(), |d| d.as_ptr());
         gl().tex_image_3d(GL_TEXTURE_2D_ARRAY, level, internal, w, h, layers, 0, format, GL_UNSIGNED_BYTE, data.cast());

@@ -1,6 +1,11 @@
 //! Text to other programs and from them.
 
-#[cfg(all(feature = "screen", not(target_family = "wasm")))]
+#[cfg(target_os = "android")]
+mod system {
+    pub use crate::android::java::{copy as set, paste as get};
+}
+
+#[cfg(all(feature = "screen", not(any(target_os = "android", target_family = "wasm"))))]
 mod system {
     use std::cell::RefCell;
 
@@ -32,7 +37,7 @@ mod system {
     }
 }
 
-#[cfg(not(all(feature = "screen", not(target_family = "wasm"))))]
+#[cfg(not(any(target_os = "android", all(feature = "screen", not(target_family = "wasm")))))]
 mod system {
     pub fn set(_: &str) {}
 

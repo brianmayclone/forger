@@ -34,11 +34,9 @@ pub fn available() -> bool {
         let (tell, hear) = std::sync::mpsc::channel();
         // A stream has to stay in the thread that opened it.
         let thread = std::thread::Builder::new().name("forger-sound".into()).spawn(move || match open() {
-            Ok(_stream) => {
+            Ok(stream) => {
                 let _ = tell.send(true);
-                loop {
-                    std::thread::park();
-                }
+                keep(stream)
             }
             Err(why) => {
                 crate::say!("no sound: {why}");
@@ -47,6 +45,54 @@ pub fn available() -> bool {
         });
         thread.is_ok() && hear.recv_timeout(Duration::from_secs(3)).unwrap_or(false)
     })
+}
+
+#[cfg(not(target_os = "android"))]
+fn keep(_stream: cpal::Stream) -> ! {
+    loop {
+        std::thread::park();
+    }
+}
+
+/// What the thread of the sound shall do: rest, go on, or open the device
+/// again, as Android closes it when headphones come or go.
+#[cfg(target_os = "android")]
+static WISH: (Mutex<[bool; 2]>, std::sync::Condvar) = (Mutex::new([false; 2]), std::sync::Condvar::new());
+
+#[cfg(target_os = "android")]
+fn wish(change: impl FnOnce(&mut [bool; 2])) {
+    change(&mut WISH.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner));
+    WISH.1.notify_all();
+}
+
+/// Out of sight nothing plays.
+#[cfg(target_os = "android")]
+pub fn rest(on: bool) {
+    wish(|w| w[0] = on);
+}
+
+#[cfg(target_os = "android")]
+fn keep(stream: cpal::Stream) -> ! {
+    let (mut stream, mut rests) = (Some(stream), false);
+    let mut wish = WISH.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    loop {
+        let (rest, again) = (wish[0], std::mem::take(&mut wish[1]));
+        if again || rest != rests || stream.is_none() && !rest {
+            drop(wish);
+            rests = rest;
+            // A stream that has rested may belong to a device that is gone.
+            stream = None;
+            if !rest {
+                stream = open().map_err(|why| crate::say!("no sound: {why}")).ok();
+            }
+            wish = WISH.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if *wish != [rest, false] {
+                continue;
+            }
+        }
+        let wait = Duration::from_secs(if stream.is_none() && !rests { 2 } else { 3600 });
+        wish = WISH.1.wait_timeout(wish, wait).unwrap_or_else(std::sync::PoisonError::into_inner).0;
+    }
 }
 
 /// Frames that are not played yet.
@@ -100,7 +146,11 @@ fn play<S: cpal::SizedSample + cpal::FromSample<f32>>(
             }
         }
     };
-    device.build_output_stream(config, fill, |e| crate::say!("sound: {e}"), None)
+    device.build_output_stream(config, fill, |e| {
+        crate::say!("sound: {e}");
+        #[cfg(target_os = "android")]
+        wish(|w| w[1] = true);
+    }, None)
 }
 
 /// Straight lines between the frames, for devices with another rate.

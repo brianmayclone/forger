@@ -98,7 +98,14 @@ macro_rules! entry {
             $crate::start(env!("CARGO_PKG_NAME"), $main)
         }
 
-        #[cfg(not(target_family = "wasm"))]
+        /// What starts Android apps has a `main` of its own.
+        #[cfg(target_os = "android")]
+        #[export_name = "forger_main"]
+        pub extern "C" fn __start(_count: i32, _args: *const *const u8) -> i32 {
+            $crate::start(env!("CARGO_PKG_NAME"), $main)
+        }
+
+        #[cfg(not(any(target_os = "android", target_family = "wasm")))]
         #[export_name = "main"]
         pub extern "C" fn __start(_count: i32, _args: *const *const u8) -> i32 {
             $crate::start(env!("CARGO_PKG_NAME"), $main)

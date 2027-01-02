@@ -1,10 +1,10 @@
-//! Everything Forger needs from Windows, Linux, macOS or a browser. The crates
+//! Everything Forger needs from Windows, Linux, macOS, Android or a browser. The crates
 //! that stand in for the libraries of anyOS build on this one and hold no code
 //! for a single system themselves.
 
 #[cfg(all(feature = "screen", not(target_family = "wasm")))]
 pub mod audio;
-#[cfg(all(feature = "screen", not(target_family = "wasm")))]
+#[cfg(all(feature = "screen", not(any(target_os = "android", target_family = "wasm"))))]
 #[cfg_attr(all(target_os = "macos", feature = "angle"), path = "angle.rs")]
 pub mod context;
 #[cfg(any(all(feature = "screen", target_os = "macos", feature = "angle"), all(test, target_os = "linux")))]
@@ -18,6 +18,7 @@ mod above;
 mod bands;
 pub mod clipboard;
 pub mod display;
+pub mod files;
 pub mod clock;
 pub mod gl;
 pub mod input;
@@ -31,8 +32,12 @@ pub mod secret;
 #[cfg(windows)]
 pub mod service;
 pub mod stop;
-#[cfg(all(feature = "screen", not(target_family = "wasm")))]
+#[cfg(all(feature = "screen", not(any(target_os = "android", target_family = "wasm"))))]
 pub mod window;
+#[cfg(any(target_os = "android", all(test, unix)))]
+pub mod android;
+#[cfg(target_os = "android")]
+pub use android::window;
 
 #[cfg(target_family = "wasm")]
 #[path = "web/audio.rs"]
